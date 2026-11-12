@@ -1,0 +1,36 @@
+{
+  "name": "antarman/knowledge-engine",
+  "description": "Antarman Knowledge Engine (AKE) - Enterprise Knowledge Graph and Geospatial Entity Hub for WordPress",
+  "type": "wordpress-plugin",
+  "license": "GPL-2.0-or-later",
+  "authors": [
+    {
+      "name": "Antarman Technologies",
+      "homepage": "https://antarman.com"
+    }
+  ],
+  "require": {
+    "php": ">=8.1"
+  },
+  "require-dev": {
+    "dealerdirect/phpcodesniffer-composer-installer": "^1.0",
+    "wp-coding-standards/wpcs": "^3.0",
+    "phpcompatibility/phpcompatibility-wp": "^2.1",
+    "phpstan/phpstan": "^1.11"
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "AKE\\Tests\\": "tests/"
+    }
+  },
+  "config": {
+    "allow-plugins": {
+      "dealerdirect/phpcodesniffer-composer-installer": true
+    },
+    "sort-packages": true
+  },
+  "scripts": {
+    "lint": "phpcs --standard=WordPress .",
+    "analyze": "phpstan analyze"
+  }
+}

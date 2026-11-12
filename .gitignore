@@ -1,0 +1,31 @@
+# Composer dependencies (dev only)
+/vendor/
+composer.lock
+
+# Storage runtime files (keep directory structures and .gitkeep)
+/storage/cache/*
+!/storage/cache/.gitkeep
+/storage/downloads/*
+!/storage/downloads/.gitkeep
+/storage/exports/*
+!/storage/exports/.gitkeep
+/storage/logs/*
+!/storage/logs/.gitkeep
+
+# Operating System Files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE & Editor configuration
+.idea/
+.vscode/
+*.sublime-project
+*.sublime-workspace
+*.swp
+*~
+
+# Logs and temporary files
+*.log
+/tests/tmp/
+/tmp/
