@@ -116,6 +116,77 @@ class REST {
 			)
 		);
 
+		// Subgraph Traversal Extraction (BFS cluster for AI Narrative & Reports)
+		register_rest_route(
+			self::NAMESPACE,
+			'/entities/(?P<id>[a-zA-Z0-9\-]+)/graph',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'get_entity_subgraph' ),
+				'permission_callback' => '__return_true',
+				'args'                => array(
+					'depth' => array( 'type' => 'integer', 'default' => 1 ),
+				),
+			)
+		);
+
+		// Create Entity Endpoint
+		register_rest_route(
+			self::NAMESPACE,
+			'/entities',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'create_entity' ),
+				'permission_callback' => function( WP_REST_Request $request ) {
+					return current_user_can( 'manage_options' );
+				},
+			)
+		);
+
+		// Link Graph Relationship Edge Endpoint
+		register_rest_route(
+			self::NAMESPACE,
+			'/relations',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'create_relation' ),
+				'permission_callback' => function( WP_REST_Request $request ) {
+					return current_user_can( 'manage_options' );
+				},
+			)
+		);
+
+		// Delete Graph Relationship Edge Endpoint
+		register_rest_route(
+			self::NAMESPACE,
+			'/relations/(?P<id>\d+)',
+			array(
+				'methods'             => WP_REST_Server::DELETABLE,
+				'callback'            => array( $this, 'delete_relation' ),
+				'permission_callback' => function( WP_REST_Request $request ) {
+					return current_user_can( 'manage_options' );
+				},
+			)
+		);
+
+		// Spatial Proximity Entity Search
+		register_rest_route(
+			self::NAMESPACE,
+			'/graph/search',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'search_graph' ),
+				'permission_callback' => '__return_true',
+				'args'                => array(
+					'lat'       => array( 'type' => 'number', 'required' => true ),
+					'lng'       => array( 'type' => 'number', 'required' => true ),
+					'radius_km' => array( 'type' => 'number', 'default' => 50.0 ),
+					'type'      => array( 'type' => 'string' ),
+					'limit'     => array( 'type' => 'integer', 'default' => 20 ),
+				),
+			)
+		);
+
 		// Headless Ingestion Trigger Endpoint (Admin / Secret token protected)
 		register_rest_route(
 			self::NAMESPACE,
@@ -384,5 +455,122 @@ class REST {
 		} catch ( \Throwable $e ) {
 			return new WP_Error( 'ingestion_failed', $e->getMessage(), array( 'status' => 500 ) );
 		}
+	}
+
+	/**
+	 * Extract connected subgraph BFS cluster for AI narrative reports.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function get_entity_subgraph( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$id    = $request->get_param( 'id' );
+		$depth = min( 3, max( 1, (int) $request->get_param( 'depth' ) ) );
+
+		$db_adapter = new WordPressDatabaseAdapter();
+		$logger     = Logger::get_instance();
+		$entity_mgr = new \AKE\Graph\EntityManager( $db_adapter, $logger );
+		$rel_mgr    = new \AKE\Graph\RelationManager( $db_adapter, $logger );
+
+		if ( Utils::is_valid_uuid( $id ) ) {
+			$entity = $entity_mgr->get_by_uuid( $id );
+			$num_id = $entity ? (int) $entity['id'] : null;
+		} else {
+			$num_id = (int) $id;
+		}
+
+		if ( ! $num_id ) {
+			return new WP_Error( 'not_found', __( 'Entity not found.', 'antarman-knowledge-engine' ), array( 'status' => 404 ) );
+		}
+
+		$subgraph = $rel_mgr->get_subgraph( $num_id, $depth );
+		return new WP_REST_Response( $subgraph, 200 );
+	}
+
+	/**
+	 * Create an entity via REST API.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function create_entity( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$params = $request->get_json_params() ?: $request->get_params();
+
+		$db_adapter = new WordPressDatabaseAdapter();
+		$logger     = Logger::get_instance();
+		$entity_mgr = new \AKE\Graph\EntityManager( $db_adapter, $logger );
+
+		try {
+			$created = $entity_mgr->create( $params );
+			return new WP_REST_Response( array( 'status' => 'created', 'data' => $created ), 201 );
+		} catch ( \Throwable $e ) {
+			return new WP_Error( 'create_failed', $e->getMessage(), array( 'status' => 400 ) );
+		}
+	}
+
+	/**
+	 * Link two entities with a directed edge via REST API.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function create_relation( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$source_id = (int) $request->get_param( 'source_id' );
+		$target_id = (int) $request->get_param( 'target_id' );
+		$type      = (string) $request->get_param( 'relation_type' );
+		$weight    = (float) ( $request->get_param( 'weight' ) ?: 1.0 );
+		$metadata  = $request->get_param( 'metadata' ) ?: array();
+
+		$db_adapter = new WordPressDatabaseAdapter();
+		$logger     = Logger::get_instance();
+		$rel_mgr    = new \AKE\Graph\RelationManager( $db_adapter, $logger );
+
+		try {
+			$edge_id = $rel_mgr->link( $source_id, $target_id, $type, $weight, (array) $metadata );
+			return new WP_REST_Response( array( 'status' => 'linked', 'edge_id' => $edge_id ), 201 );
+		} catch ( \Throwable $e ) {
+			return new WP_Error( 'link_failed', $e->getMessage(), array( 'status' => 400 ) );
+		}
+	}
+
+	/**
+	 * Delete a relationship edge via REST API.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function delete_relation( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$edge_id = (int) $request->get_param( 'id' );
+
+		$db_adapter = new WordPressDatabaseAdapter();
+		$logger     = Logger::get_instance();
+		$rel_mgr    = new \AKE\Graph\RelationManager( $db_adapter, $logger );
+
+		$success = $rel_mgr->delete_edge( $edge_id );
+		if ( ! $success ) {
+			return new WP_Error( 'delete_failed', __( 'Could not delete edge.', 'antarman-knowledge-engine' ), array( 'status' => 400 ) );
+		}
+
+		return new WP_REST_Response( array( 'status' => 'deleted', 'edge_id' => $edge_id ), 200 );
+	}
+
+	/**
+	 * Spatial Proximity Search Endpoint across Knowledge Graph.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response
+	 */
+	public function search_graph( WP_REST_Request $request ): WP_REST_Response {
+		$lat       = (float) $request->get_param( 'lat' );
+		$lng       = (float) $request->get_param( 'lng' );
+		$radius_km = (float) ( $request->get_param( 'radius_km' ) ?: 50.0 );
+		$type      = $request->get_param( 'type' ) ? sanitize_key( $request->get_param( 'type' ) ) : null;
+		$limit     = min( 100, max( 1, (int) $request->get_param( 'limit' ) ) );
+
+		$db_adapter = new WordPressDatabaseAdapter();
+		$search_mgr = new \AKE\Graph\GraphSearch( $db_adapter );
+
+		$results = $search_mgr->find_near( $lat, $lng, $radius_km, $type, $limit );
+		return new WP_REST_Response( array( 'data' => $results, 'count' => count( $results ) ), 200 );
 	}
 }

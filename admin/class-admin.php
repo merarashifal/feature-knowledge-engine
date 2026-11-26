@@ -142,6 +142,15 @@ class Admin {
 
 		add_submenu_page(
 			'ake-dashboard',
+			__( 'Entities & Knowledge Graph — Antarman Knowledge Engine', 'antarman-knowledge-engine' ),
+			__( 'Entities & Graph', 'antarman-knowledge-engine' ),
+			$capability,
+			'ake-entities',
+			array( $this, 'render_entities' )
+		);
+
+		add_submenu_page(
+			'ake-dashboard',
 			__( 'Downloads — Antarman Knowledge Engine', 'antarman-knowledge-engine' ),
 			__( 'Downloads', 'antarman-knowledge-engine' ),
 			$capability,
@@ -323,6 +332,111 @@ class Admin {
 	 */
 	public function render_about(): void {
 		include AKE_PLUGIN_DIR . 'admin/views/about.php';
+	}
+
+	/**
+	 * Render Knowledge Graph Entities view.
+	 *
+	 * @return void
+	 */
+	public function render_entities(): void {
+		$type_filter = isset( $_GET['type'] ) ? sanitize_key( wp_unslash( $_GET['type'] ) ) : '';
+		$search      = isset( $_GET['s'] ) ? sanitize_text_field( wp_unslash( $_GET['s'] ) ) : '';
+		$page        = isset( $_GET['paged'] ) ? max( 1, (int) $_GET['paged'] ) : 1;
+
+		$db_adapter = new \AKE\Adapters\WordPressDatabaseAdapter();
+		$entity_mgr = new \AKE\Graph\EntityManager( $db_adapter, $this->logger );
+
+		$filters = array();
+		if ( ! empty( $type_filter ) ) {
+			$filters['type'] = $type_filter;
+		}
+		if ( ! empty( $search ) ) {
+			$filters['search'] = $search;
+		}
+
+		$results = $entity_mgr->list( $filters, $page, 20 );
+		include AKE_PLUGIN_DIR . 'admin/views/entities.php';
+	}
+
+	/**
+	 * AJAX handler: Create a new Knowledge Graph entity.
+	 *
+	 * @return void
+	 */
+	public function ajax_create_entity(): void {
+		check_ajax_referer( 'ake_admin_action', 'nonce' );
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => __( 'Insufficient permissions.', 'antarman-knowledge-engine' ) ), 403 );
+		}
+
+		$data = array(
+			'entity_type' => isset( $_POST['entity_type'] ) ? sanitize_key( wp_unslash( $_POST['entity_type'] ) ) : '',
+			'name'        => isset( $_POST['name'] ) ? sanitize_text_field( wp_unslash( $_POST['name'] ) ) : '',
+			'description' => isset( $_POST['description'] ) ? sanitize_textarea_field( wp_unslash( $_POST['description'] ) ) : '',
+			'place_id'    => ! empty( $_POST['place_id'] ) ? (int) $_POST['place_id'] : null,
+		);
+
+		$db_adapter = new \AKE\Adapters\WordPressDatabaseAdapter();
+		$entity_mgr = new \AKE\Graph\EntityManager( $db_adapter, $this->logger );
+
+		try {
+			$res = $entity_mgr->create( $data );
+			wp_send_json_success( array( 'message' => __( 'Entity created successfully.', 'antarman-knowledge-engine' ), 'data' => $res ) );
+		} catch ( \Throwable $e ) {
+			wp_send_json_error( array( 'message' => $e->getMessage() ), 400 );
+		}
+	}
+
+	/**
+	 * AJAX handler: Connect two entities with a directed relationship edge.
+	 *
+	 * @return void
+	 */
+	public function ajax_link_relation(): void {
+		check_ajax_referer( 'ake_admin_action', 'nonce' );
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => __( 'Insufficient permissions.', 'antarman-knowledge-engine' ) ), 403 );
+		}
+
+		$source_id = isset( $_POST['source_id'] ) ? (int) $_POST['source_id'] : 0;
+		$target_id = isset( $_POST['target_id'] ) ? (int) $_POST['target_id'] : 0;
+		$type      = isset( $_POST['relation_type'] ) ? sanitize_key( wp_unslash( $_POST['relation_type'] ) ) : '';
+		$weight    = isset( $_POST['weight'] ) ? (float) $_POST['weight'] : 1.0;
+
+		$db_adapter = new \AKE\Adapters\WordPressDatabaseAdapter();
+		$rel_mgr    = new \AKE\Graph\RelationManager( $db_adapter, $this->logger );
+
+		try {
+			$edge_id = $rel_mgr->link( $source_id, $target_id, $type, $weight );
+			wp_send_json_success( array( 'message' => __( 'Relationship linked successfully.', 'antarman-knowledge-engine' ), 'edge_id' => $edge_id ) );
+		} catch ( \Throwable $e ) {
+			wp_send_json_error( array( 'message' => $e->getMessage() ), 400 );
+		}
+	}
+
+	/**
+	 * AJAX handler: Fetch entity subgraph cluster for visual inspection.
+	 *
+	 * @return void
+	 */
+	public function ajax_get_entity_subgraph(): void {
+		check_ajax_referer( 'ake_admin_action', 'nonce' );
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => __( 'Insufficient permissions.', 'antarman-knowledge-engine' ) ), 403 );
+		}
+
+		$entity_id = isset( $_POST['entity_id'] ) ? (int) $_POST['entity_id'] : 0;
+		$depth     = isset( $_POST['depth'] ) ? min( 2, max( 1, (int) $_POST['depth'] ) ) : 1;
+
+		$db_adapter = new \AKE\Adapters\WordPressDatabaseAdapter();
+		$rel_mgr    = new \AKE\Graph\RelationManager( $db_adapter, $this->logger );
+
+		$subgraph = $rel_mgr->get_subgraph( $entity_id, $depth );
+		wp_send_json_success( $subgraph );
 	}
 
 	/**

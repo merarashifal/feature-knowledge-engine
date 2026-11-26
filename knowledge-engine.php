@@ -181,6 +181,9 @@ final class Engine {
 			$this->loader->add_action( 'wp_ajax_ake_download_dataset', $this->admin, 'ajax_download_dataset' );
 			$this->loader->add_action( 'wp_ajax_ake_run_ingestion_chunk', $this->admin, 'ajax_run_ingestion_chunk' );
 			$this->loader->add_action( 'wp_ajax_ake_get_dataset_status', $this->admin, 'ajax_get_dataset_status' );
+			$this->loader->add_action( 'wp_ajax_ake_create_entity', $this->admin, 'ajax_create_entity' );
+			$this->loader->add_action( 'wp_ajax_ake_link_relation', $this->admin, 'ajax_link_relation' );
+			$this->loader->add_action( 'wp_ajax_ake_get_entity_subgraph', $this->admin, 'ajax_get_entity_subgraph' );
 		}
 	}
 

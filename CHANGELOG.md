@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.0.0-alpha3] - 2026-11-27
+
+### Added
+- **Universal Knowledge Graph Domain Engine (`src/Graph/`):**
+  - **`EntityManager` (`src/Graph/EntityManager.php`):** Decoupled repository for managing graph nodes (Temples, Deities, Festivals, Saints, Rivers, Mountains, Observatories, Pilgrimages) with dual-key UUID v4, JSON `metadata`, and AI narrative `ai_attributes`.
+  - **`RelationManager` (`src/Graph/RelationManager.php`):** Directed, weighted relationship edge coordinator with Breadth-First-Search (BFS) subgraph cluster extraction (`get_subgraph`), designed for instant AI narrative and report context generation.
+  - **`GraphSearch` (`src/Graph/GraphSearch.php`):** Radial spatial search finding temples, rivers, and sacred sites within a given radius from GPS or horoscope coordinates via Haversine calculation, plus pilgrimage circuit clustering.
+  - **`AliasManager` (`src/Graph/AliasManager.php`):** Vernacular script indexing across Devanagari (Hindi, Sanskrit, Marathi), Tamil, Telugu, Kannada, Malayalam, Bengali, Gujarati, Punjabi, and Odia.
+- **REST API v1 Expansion (`includes/class-rest.php`):**
+  - `GET /wp-json/ake/v1/entities/{id}/graph` — Subgraph traversal cluster endpoint for external consumers and AI report engines.
+  - `POST /wp-json/ake/v1/entities` — Create entities programmatically via REST.
+  - `POST /wp-json/ake/v1/relations` — Link two entities with a directed edge (`located_in`, `dedicated_to`, `flows_through`, `celebrates`, etc.).
+  - `DELETE /wp-json/ake/v1/relations/{id}` — Edge deletion endpoint.
+  - `GET /wp-json/ake/v1/graph/search` — Spatial proximity search endpoint.
+- **Standalone CLI Commands in `bin/ake`:**
+  - `php bin/ake graph:entities [--type=temple] [--search=...]`
+  - `php bin/ake graph:subgraph <entity_id> [--depth=1]`
+  - `php bin/ake graph:link --source=X --target=Y --type=<type> [--weight=1.0]`
+  - `php bin/ake graph:near --lat=X --lng=Y [--radius=50] [--type=temple]`
+- **WordPress Admin UI Knowledge Graph Explorer:**
+  - Dedicated admin screen `admin/views/entities.php` under submenu **Entities & Graph**.
+  - Entity type filter pills, name search, entity creation modal, relationship linking form, and interactive cluster inspector modal.
+  - AJAX actions: `ake_create_entity`, `ake_link_relation`, `ake_get_entity_subgraph`.
+
+---
+
 ## [1.0.0-alpha2] - 2026-11-27
 
 ### Added

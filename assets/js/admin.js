@@ -296,5 +296,150 @@
 				}
 			});
 		});
+
+		// 5. Toggle Entity Creation & Edge Linking Panels
+		$('#ake-toggle-add-entity-btn').on('click', function () {
+			$('#ake-link-edge-panel').hide();
+			$('#ake-add-entity-panel').slideToggle(200);
+			$('#ake-new-name').focus();
+		});
+
+		$('#ake-cancel-add-entity-btn').on('click', function () {
+			$('#ake-add-entity-panel').slideUp(200);
+		});
+
+		$('#ake-toggle-link-edge-btn').on('click', function () {
+			$('#ake-add-entity-panel').hide();
+			$('#ake-link-edge-panel').slideToggle(200);
+		});
+
+		// 6. Handle Entity Creation Form Submit
+		$('#ake-create-entity-form').on('submit', function (e) {
+			e.preventDefault();
+			var $form = $(this);
+			var $btn = $form.find('button[type="submit"]');
+
+			$btn.prop('disabled', true).text('Saving...');
+
+			$.ajax({
+				url: akeAdmin.ajax_url,
+				type: 'POST',
+				dataType: 'json',
+				data: {
+					action: 'ake_create_entity',
+					nonce: akeAdmin.nonce,
+					name: $('#ake-new-name').val(),
+					entity_type: $('#ake-new-type').val(),
+					description: $('#ake-new-desc').val()
+				},
+				success: function (res) {
+					if (res.success) {
+						alert(res.data.message || 'Entity created successfully.');
+						window.location.reload();
+					} else {
+						alert('Error: ' + (res.data.message || 'Failed to create entity.'));
+						$btn.prop('disabled', false).text('Save Entity to Graph');
+					}
+				},
+				error: function () {
+					alert('Network error creating entity.');
+					$btn.prop('disabled', false).text('Save Entity to Graph');
+				}
+			});
+		});
+
+		// 7. Handle Link Edge Form Submit
+		$('#ake-link-edge-form').on('submit', function (e) {
+			e.preventDefault();
+			var $form = $(this);
+			var $btn = $form.find('button[type="submit"]');
+
+			$btn.prop('disabled', true).text('Linking...');
+
+			$.ajax({
+				url: akeAdmin.ajax_url,
+				type: 'POST',
+				dataType: 'json',
+				data: {
+					action: 'ake_link_relation',
+					nonce: akeAdmin.nonce,
+					source_id: $('#ake-edge-source').val(),
+					target_id: $('#ake-edge-target').val(),
+					relation_type: $('#ake-edge-type').val()
+				},
+				success: function (res) {
+					$btn.prop('disabled', false).text('Link Edge');
+					if (res.success) {
+						alert(res.data.message || 'Relationship linked successfully.');
+						$form[0].reset();
+						$('#ake-link-edge-panel').slideUp(200);
+					} else {
+						alert('Error: ' + (res.data.message || 'Failed to link relationship.'));
+					}
+				},
+				error: function () {
+					$btn.prop('disabled', false).text('Link Edge');
+					alert('Network error linking relationship.');
+				}
+			});
+		});
+
+		// 8. Inspect Subgraph Cluster
+		$('.ake-inspect-graph-btn').on('click', function () {
+			var entityId = $(this).data('id');
+			var entityName = $(this).data('name');
+
+			var $modal = $('#ake-subgraph-inspector');
+			var $title = $('#ake-inspector-title');
+			var $content = $('#ake-inspector-content');
+
+			$title.text('Graph Cluster for: #' + entityId + ' ' + entityName);
+			$content.html('<span style="color:#94a3b8;"><span class="dashicons dashicons-update spin"></span> Traversing connected graph nodes and relations...</span>');
+			$modal.slideDown(200);
+
+			$.ajax({
+				url: akeAdmin.ajax_url,
+				type: 'POST',
+				dataType: 'json',
+				data: {
+					action: 'ake_get_entity_subgraph',
+					nonce: akeAdmin.nonce,
+					entity_id: entityId,
+					depth: 1
+				},
+				success: function (res) {
+					if (res.success) {
+						var sg = res.data;
+						var html = '<div style="margin-bottom:8px; color:#38bdf8;"><strong>Nodes in Cluster (' + sg.nodes.length + '):</strong></div>';
+						html += '<ul style="margin:0 0 12px 16px; list-style:disc;">';
+						$.each(sg.nodes, function (i, node) {
+							html += '<li>[#' + node.id + '] <strong>' + node.name + '</strong> (' + node.entity_type + ')</li>';
+						});
+						html += '</ul>';
+
+						html += '<div style="margin-bottom:8px; color:#38bdf8;"><strong>Connected Directed Edges (' + sg.edges.length + '):</strong></div>';
+						if (sg.edges.length === 0) {
+							html += '<div style="color:#94a3b8; font-style:italic;">No relationship edges connected yet. Link this entity to other nodes using the "Link Graph Edge" button above.</div>';
+						} else {
+							html += '<ul style="margin:0 0 0 16px; list-style:circle;">';
+							$.each(sg.edges, function (i, edge) {
+								html += '<li>#' + edge.source_entity_id + ' ──[<span style="color:#fde047;">' + edge.relation_type + '</span>]──▶ #' + edge.target_entity_id + ' (weight: ' + edge.weight + ')</li>';
+							});
+							html += '</ul>';
+						}
+						$content.html(html);
+					} else {
+						$content.html('<span style="color:#ef4444;">Failed to load graph cluster.</span>');
+					}
+				},
+				error: function () {
+					$content.html('<span style="color:#ef4444;">Network error inspecting graph.</span>');
+				}
+			});
+		});
+
+		$('#ake-close-inspector-btn').on('click', function () {
+			$('#ake-subgraph-inspector').slideUp(200);
+		});
 	});
 })(jQuery);

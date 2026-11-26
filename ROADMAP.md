@@ -32,12 +32,14 @@
 
 ---
 
-## Phase 3: Universal Knowledge Graph & Entity Management
-- [ ] Entity CRUD admin interfaces (Temples, Deities, Festivals, Saints, Rivers, Mountains, etc.)
-- [ ] Directed relationship graph builder (linking Temples to Deities, Saints to Yatras)
-- [ ] Geospatial anchoring: Associating entities with places or coordinate points
-- [ ] Vernacular multilingual aliases management (Devanagari, Tamil, Telugu, Kannada, etc.)
-- [ ] Fast search index for prefix, fuzzy, and phonetic name queries
+## Phase 3: Universal Knowledge Graph & Entity Management (Completed in v1.0.0-alpha3)
+- [x] Decoupled Entity Manager with JSON metadata & AI narrative attributes (`src/Graph/EntityManager.php`)
+- [x] Directed Relationship Graph Builder with BFS Subgraph Traversal (`src/Graph/RelationManager.php`)
+- [x] Geospatial Anchoring & Radial Proximity Search (`src/Graph/GraphSearch.php`)
+- [x] Vernacular Multilingual Aliases (Devanagari, Tamil, Telugu, Kannada, Sanskrit, etc.) (`src/Graph/AliasManager.php`)
+- [x] Graph Cluster Inspector & Entity Management UI (`admin/views/entities.php`)
+- [x] Standalone CLI Knowledge Graph commands (`bin/ake graph:*`)
+- [x] REST API v1 Subgraph Traversal (`/entities/{id}/graph`) and Edge Linking endpoints
 
 ---
 

@@ -120,7 +120,11 @@ if ( 'help' === $command ) {
 	echo "Available Commands:\n";
 	echo "  stats                               Display database table metrics & storage status\n";
 	echo "  download:geonames [--dataset=all]   Download GeoNames archives into storage/downloads\n";
-	echo "  import:geonames [--country=IN]      Run complete multi-phase GeoNames ingestion\n\n";
+	echo "  import:geonames [--country=IN]      Run complete multi-phase GeoNames ingestion\n";
+	echo "  graph:entities [--type=temple]      List and search Knowledge Graph entities\n";
+	echo "  graph:subgraph <entity_id>          Extract BFS graph cluster (relations, deities, lore)\n";
+	echo "  graph:link --source=X --target=Y    Link two entities with a directed edge\n";
+	echo "  graph:near --lat=X --lng=Y          Find temples and sacred features near coordinates\n\n";
 	echo "Options:\n";
 	echo "  --db-host=<host>        Override DB host (default: {$db_host})\n";
 	echo "  --db-name=<dbname>      Override DB name\n";
@@ -265,6 +269,101 @@ if ( 'import:geonames' === $command ) {
 	} catch ( \Throwable $e ) {
 		echo "\nIngestion Failed: " . $e->getMessage() . "\n";
 		exit( 1 );
+	}
+	exit( 0 );
+}
+
+if ( 'graph:entities' === $command ) {
+	$entity_mgr = new AKE\Graph\EntityManager( $db, $logger );
+	$filters = array();
+	if ( isset( $args['type'] ) ) {
+		$filters['type'] = $args['type'];
+	}
+	if ( isset( $args['search'] ) ) {
+		$filters['search'] = $args['search'];
+	}
+
+	$res = $entity_mgr->list( $filters, 1, 20 );
+	echo "Knowledge Graph Entities (Total: {$res['total']}):\n";
+	echo str_repeat( '-', 75 ) . "\n";
+	printf( "%-8s %-15s %-30s %-15s\n", "ID", "TYPE", "NAME", "PLACE" );
+	echo str_repeat( '-', 75 ) . "\n";
+
+	foreach ( $res['data'] as $e ) {
+		$place = $e['place_name'] ?? 'N/A';
+		printf( "%-8d %-15s %-30s %-15s\n", $e['id'], substr( $e['entity_type'], 0, 14 ), substr( $e['name'], 0, 29 ), substr( $place, 0, 14 ) );
+	}
+	exit( 0 );
+}
+
+if ( 'graph:subgraph' === $command ) {
+	$rel_mgr = new AKE\Graph\RelationManager( $db, $logger );
+	$root_id = isset( $argv[2] ) ? (int) $argv[2] : 0;
+	$depth   = isset( $args['depth'] ) ? (int) $args['depth'] : 1;
+
+	if ( ! $root_id ) {
+		echo "Usage: php bin/ake graph:subgraph <entity_id> [--depth=1]\n";
+		exit( 1 );
+	}
+
+	$subgraph = $rel_mgr->get_subgraph( $root_id, $depth );
+	echo "Graph Cluster (Root #{$root_id}, Depth: {$depth}):\n";
+	echo "Nodes: " . count( $subgraph['nodes'] ) . " | Edges: " . count( $subgraph['edges'] ) . "\n\n";
+
+	echo "Connected Nodes:\n";
+	foreach ( $subgraph['nodes'] as $node ) {
+		echo "  - [#{$node['id']}] [{$node['entity_type']}] {$node['name']}\n";
+	}
+
+	echo "\nRelationship Edges:\n";
+	foreach ( $subgraph['edges'] as $edge ) {
+		echo "  - [#{$edge['source_entity_id']}] --({$edge['relation_type']})--> [#{$edge['target_entity_id']}] (weight: {$edge['weight']})\n";
+	}
+	exit( 0 );
+}
+
+if ( 'graph:link' === $command ) {
+	$rel_mgr = new AKE\Graph\RelationManager( $db, $logger );
+	$source  = isset( $args['source'] ) ? (int) $args['source'] : 0;
+	$target  = isset( $args['target'] ) ? (int) $args['target'] : 0;
+	$type    = isset( $args['type'] ) ? (string) $args['type'] : '';
+	$weight  = isset( $args['weight'] ) ? (float) $args['weight'] : 1.0;
+
+	if ( ! $source || ! $target || empty( $type ) ) {
+		echo "Usage: php bin/ake graph:link --source=<id> --target=<id> --type=<relation_type> [--weight=1.0]\n";
+		exit( 1 );
+	}
+
+	try {
+		$edge_id = $rel_mgr->link( $source, $target, $type, $weight );
+		echo "Successfully linked #{$source} -[{$type}]-> #{$target} (Edge ID: #{$edge_id})\n";
+	} catch ( \Throwable $e ) {
+		echo "Error linking entities: " . $e->getMessage() . "\n";
+		exit( 1 );
+	}
+	exit( 0 );
+}
+
+if ( 'graph:near' === $command ) {
+	$search_mgr = new AKE\Graph\GraphSearch( $db );
+	$lat    = isset( $args['lat'] ) ? (float) $args['lat'] : 0.0;
+	$lng    = isset( $args['lng'] ) ? (float) $args['lng'] : 0.0;
+	$radius = isset( $args['radius'] ) ? (float) $args['radius'] : 50.0;
+	$type   = isset( $args['type'] ) ? (string) $args['type'] : null;
+
+	if ( ! $lat || ! $lng ) {
+		echo "Usage: php bin/ake graph:near --lat=<lat> --lng=<lng> [--radius=50] [--type=temple]\n";
+		exit( 1 );
+	}
+
+	$results = $search_mgr->find_near( $lat, $lng, $radius, $type, 20 );
+	echo "Entities within {$radius} km of ({$lat}, {$lng}):\n";
+	echo str_repeat( '-', 75 ) . "\n";
+	printf( "%-8s %-15s %-30s %-12s\n", "ID", "TYPE", "NAME", "DISTANCE" );
+	echo str_repeat( '-', 75 ) . "\n";
+
+	foreach ( $results as $r ) {
+		printf( "%-8d %-15s %-30s %-12s\n", $r['id'], substr( $r['entity_type'], 0, 14 ), substr( $r['name'], 0, 29 ), round( (float) $r['distance_km'], 1 ) . ' km' );
 	}
 	exit( 0 );
 }
