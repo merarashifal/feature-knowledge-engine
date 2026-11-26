@@ -18,6 +18,11 @@
     "phpcompatibility/phpcompatibility-wp": "^2.1",
     "phpstan/phpstan": "^1.11"
   },
+  "autoload": {
+    "psr-4": {
+      "AKE\\": "src/"
+    }
+  },
   "autoload-dev": {
     "psr-4": {
       "AKE\\Tests\\": "tests/"

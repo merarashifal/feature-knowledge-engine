@@ -1,0 +1,273 @@
+#!/usr/bin/env php
+<?php
+/**
+ * Antarman Knowledge Engine — Standalone CLI Tool.
+ *
+ * Runs high-performance batch ingestion, downloads, and diagnostics directly from
+ * terminal or container with zero WordPress boot overhead.
+ *
+ * Usage:
+ *   php bin/ake stats
+ *   php bin/ake download:geonames [--dataset=all|places_in|country_info]
+ *   php bin/ake import:geonames --type=all [--country=IN] [--batch-size=1000]
+ *
+ * @package AKE
+ */
+
+declare(strict_types=1);
+
+// Prevent browser execution
+if ( 'cli' !== php_sapi_name() ) {
+	echo "This script must be run from the command line.\n";
+	exit( 1 );
+}
+
+require_once __DIR__ . '/../includes/class-loader.php';
+AKE\Loader::register_autoloader();
+
+// Define fallback constants if not running inside WordPress
+if ( ! defined( 'AKE_PLUGIN_DIR' ) ) {
+	define( 'AKE_PLUGIN_DIR', dirname( __DIR__ ) . DIRECTORY_SEPARATOR );
+}
+if ( ! defined( 'AKE_PLUGIN_PREFIX' ) ) {
+	define( 'AKE_PLUGIN_PREFIX', 'ake_' );
+}
+if ( ! defined( 'AKE_VERSION' ) ) {
+	define( 'AKE_VERSION', '1.0.0-alpha1' );
+}
+
+// Minimal JSON-encode fallback helper if wp_json_encode not defined
+if ( ! function_exists( 'wp_json_encode' ) ) {
+	function wp_json_encode( $data, $options = 0, $depth = 512 ) {
+		return json_encode( $data, $options | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE, $depth );
+	}
+}
+
+if ( ! function_exists( 'sanitize_title' ) ) {
+	function sanitize_title( string $title ): string {
+		$title = strtolower( trim( $title ) );
+		$title = preg_replace( '/[^a-z0-9-]+/', '-', $title );
+		return trim( (string) $title, '-' );
+	}
+}
+
+if ( ! function_exists( 'sanitize_key' ) ) {
+	function sanitize_key( string $key ): string {
+		return strtolower( preg_replace( '/[^a-z0-9_\-]/', '', $key ) );
+	}
+}
+
+if ( ! function_exists( 'trailingslashit' ) ) {
+	function trailingslashit( string $string ): string {
+		return rtrim( $string, '/\\' ) . DIRECTORY_SEPARATOR;
+	}
+}
+
+// Resolve Database Credentials (from ENV or wp-config.php)
+$db_host   = getenv( 'AKE_DB_HOST' ) ?: '127.0.0.1';
+$db_name   = getenv( 'AKE_DB_NAME' ) ?: '';
+$db_user   = getenv( 'AKE_DB_USER' ) ?: 'root';
+$db_pass   = getenv( 'AKE_DB_PASS' ) ?: '';
+$db_prefix = getenv( 'AKE_DB_PREFIX' ) ?: 'wp_ake_';
+
+// Check if wp-config.php is located up-tree to auto-detect DB credentials
+$possible_wp_configs = array(
+	dirname( __DIR__, 3 ) . '/wp-config.php',
+	dirname( __DIR__, 4 ) . '/wp-config.php',
+);
+
+foreach ( $possible_wp_configs as $wp_config_file ) {
+	if ( empty( $db_name ) && file_exists( $wp_config_file ) ) {
+		$content = file_get_contents( $wp_config_file );
+		if ( preg_match( "/define\(\s*['\"]DB_NAME['\"]\s*,\s*['\"](.*?)['\"]\s*\)/", $content, $m ) ) {
+			$db_name = $m[1];
+		}
+		if ( preg_match( "/define\(\s*['\"]DB_USER['\"]\s*,\s*['\"](.*?)['\"]\s*\)/", $content, $m ) ) {
+			$db_user = $m[1];
+		}
+		if ( preg_match( "/define\(\s*['\"]DB_PASSWORD['\"]\s*,\s*['\"](.*?)['\"]\s*\)/", $content, $m ) ) {
+			$db_pass = $m[1];
+		}
+		if ( preg_match( "/define\(\s*['\"]DB_HOST['\"]\s*,\s*['\"](.*?)['\"]\s*\)/", $content, $m ) ) {
+			$db_host = $m[1];
+		}
+		if ( preg_match( "/\\\$table_prefix\s*=\s*['\"](.*?)['\"]/", $content, $m ) ) {
+			$db_prefix = $m[1] . 'ake_';
+		}
+		break;
+	}
+}
+
+// Parse CLI flags
+$args = array();
+foreach ( array_slice( $argv, 1 ) as $arg ) {
+	if ( str_starts_with( $arg, '--' ) ) {
+		$parts = explode( '=', substr( $arg, 2 ), 2 );
+		$args[ $parts[0] ] = $parts[1] ?? true;
+	} else {
+		$args['command'] = $arg;
+	}
+}
+
+$command = $args['command'] ?? 'help';
+
+echo "========================================================\n";
+echo "  Antarman Knowledge Engine (AKE) — Standalone CLI\n";
+echo "  Version: " . AKE_VERSION . "\n";
+echo "========================================================\n\n";
+
+if ( 'help' === $command ) {
+	echo "Available Commands:\n";
+	echo "  stats                               Display database table metrics & storage status\n";
+	echo "  download:geonames [--dataset=all]   Download GeoNames archives into storage/downloads\n";
+	echo "  import:geonames [--country=IN]      Run complete multi-phase GeoNames ingestion\n\n";
+	echo "Options:\n";
+	echo "  --db-host=<host>        Override DB host (default: {$db_host})\n";
+	echo "  --db-name=<dbname>      Override DB name\n";
+	echo "  --db-user=<user>        Override DB user (default: {$db_user})\n";
+	echo "  --db-pass=<password>    Override DB password\n";
+	echo "  --batch-size=<int>      Batch upsert chunk size (default: 1000)\n\n";
+	exit( 0 );
+}
+
+if ( empty( $db_name ) && ! isset( $args['db-name'] ) ) {
+	echo "Error: Database name not specified.\n";
+	echo "Provide --db-name=<dbname> or set AKE_DB_NAME environment variable.\n";
+	exit( 1 );
+}
+
+$final_host   = $args['db-host'] ?? $db_host;
+$final_name   = $args['db-name'] ?? $db_name;
+$final_user   = $args['db-user'] ?? $db_user;
+$final_pass   = $args['db-pass'] ?? $db_pass;
+$batch_size   = isset( $args['batch-size'] ) ? (int) $args['batch-size'] : 1000;
+$country_code = isset( $args['country'] ) ? strtoupper( (string) $args['country'] ) : 'IN';
+
+// Connect PDO
+try {
+	$dsn = "mysql:host={$final_host};dbname={$final_name};charset=utf8mb4";
+	$db  = AKE\Adapters\PdoDatabaseAdapter::from_dsn( $dsn, $final_user, $final_pass, $db_prefix );
+} catch ( \PDOException $e ) {
+	echo "Database Connection Failed: " . $e->getMessage() . "\n";
+	exit( 1 );
+}
+
+$storage = AKE\Storage::get_instance();
+$logger  = AKE\Logger::get_instance( $storage );
+$http    = new AKE\Adapters\CurlHttpAdapter();
+
+if ( 'stats' === $command ) {
+	echo "Connected to MySQL: {$final_name} on {$final_host}\n\n";
+	echo "Storage Directories:\n";
+	foreach ( $storage->check_health() as $k => $info ) {
+		$status = $info['writable'] ? '[OK]' : '[READ-ONLY]';
+		echo sprintf( "  %-12s %s  %d files (%s)\n", $k, $status, $info['file_count'], $info['size_human'] );
+	}
+
+	echo "\nDatabase Tables:\n";
+	$tables = array( 'country', 'state', 'district', 'place', 'place_alias', 'entity', 'entity_relation', 'job', 'queue' );
+	foreach ( $tables as $tbl ) {
+		$full = $db->get_table( $tbl );
+		$exists = $db->table_exists( $full );
+		if ( $exists ) {
+			$cnt = $db->get_var( "SELECT COUNT(*) FROM `{$full}`" );
+			echo sprintf( "  %-25s : %s rows\n", $full, number_format( (float) $cnt ) );
+		} else {
+			echo sprintf( "  %-25s : [NOT CREATED]\n", $full );
+		}
+	}
+	exit( 0 );
+}
+
+if ( 'download:geonames' === $command ) {
+	$downloader = new AKE\GeoNames\GeoNamesDownloader( $http, $storage, $db, $logger );
+	$target     = $args['dataset'] ?? 'all';
+
+	echo "Downloading GeoNames archives into storage/downloads/...\n";
+
+	$progress_bar = function( int $downloaded, int $total ) {
+		if ( $total > 0 ) {
+			$pct = round( ( $downloaded / $total ) * 100, 1 );
+			echo sprintf( "\rDownloading: %s / %s (%.1f%%)", AKE\Utils::bytes_to_human( $downloaded ), AKE\Utils::bytes_to_human( $total ), $pct );
+		}
+	};
+
+	try {
+		if ( 'all' === $target || 'country_info' === $target ) {
+			echo "\n[1/4] Fetching countryInfo.txt...\n";
+			$downloader->download_dataset( 'country_info', $progress_bar );
+			echo "\nDone.\n";
+		}
+
+		if ( 'all' === $target || 'admin1_codes' === $target ) {
+			echo "\n[2/4] Fetching admin1CodesASCII.txt (States)...\n";
+			$downloader->download_dataset( 'admin1_codes', $progress_bar );
+			echo "\nDone.\n";
+		}
+
+		if ( 'all' === $target || 'admin2_codes' === $target ) {
+			echo "\n[3/4] Fetching admin2Codes.txt (Districts)...\n";
+			$downloader->download_dataset( 'admin2_codes', $progress_bar );
+			echo "\nDone.\n";
+		}
+
+		if ( 'all' === $target || 'places' === $target || 'places_in' === $target ) {
+			echo "\n[4/4] Fetching {$country_code}.zip (Master Places)...\n";
+			$downloader->download_country_places( $country_code, $progress_bar );
+			echo "\nDone.\n";
+		}
+
+		echo "\nAll requested datasets staged successfully in " . $storage->get_downloads_dir() . "\n";
+	} catch ( \Throwable $e ) {
+		echo "\nError during download: " . $e->getMessage() . "\n";
+		exit( 1 );
+	}
+	exit( 0 );
+}
+
+if ( 'import:geonames' === $command ) {
+	$downloader = new AKE\GeoNames\GeoNamesDownloader( $http, $storage, $db, $logger );
+	$importer   = new AKE\GeoNames\GeoNamesImporter( $db, $logger );
+
+	echo "Starting Full GeoNames Ingestion Pipeline (Country: {$country_code})...\n";
+
+	try {
+		// Ensure files exist
+		$c_file = $downloader->download_dataset( 'country_info' );
+		$s_file = $downloader->download_dataset( 'admin1_codes' );
+		$d_file = $downloader->download_dataset( 'admin2_codes' );
+		$p_file = $downloader->download_country_places( $country_code );
+
+		// Step 1: Countries
+		echo "\n[Phase 2.1] Ingesting Countries...\n";
+		$c_res = $importer->import_countries( $c_file );
+		echo "Processed {$c_res['processed']} countries.\n";
+
+		// Step 2: States
+		echo "\n[Phase 2.2] Ingesting States/Provinces for {$country_code}...\n";
+		$s_res = $importer->import_states( $s_file, $country_code );
+		echo "Processed {$s_res['processed']} states.\n";
+
+		// Step 3: Districts
+		echo "\n[Phase 2.3] Ingesting Districts for {$country_code}...\n";
+		$d_res = $importer->import_districts( $d_file, $country_code );
+		echo "Processed {$d_res['processed']} districts.\n";
+
+		// Step 4: Places & Knowledge Graph Auto-Projection
+		echo "\n[Phase 2.4] Ingesting Places and auto-projecting Knowledge Graph Entities...\n";
+		$p_res = $importer->import_places( $p_file, function( int $chunk, int $places, int $entities ) {
+			echo sprintf( "\rChunk #%d: %s places imported | %s graph entities projected", $chunk, number_format( $places ), number_format( $entities ) );
+		}, $batch_size );
+
+		echo "\n\nIngestion Complete!\n";
+		echo "Places Added:    " . number_format( $p_res['processed_places'] ) . "\n";
+		echo "Entities Added:  " . number_format( $p_res['projected_entities'] ) . "\n";
+	} catch ( \Throwable $e ) {
+		echo "\nIngestion Failed: " . $e->getMessage() . "\n";
+		exit( 1 );
+	}
+	exit( 0 );
+}
+
+echo "Unknown command: {$command}\n";
+exit( 1 );

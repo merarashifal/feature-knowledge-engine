@@ -62,24 +62,23 @@ class Loader {
 					return;
 				}
 
-				// Strip the root namespace.
-				$relative_class = substr( $class_name, 4 );
+				// 1. Check PSR-4 path in src/ (Framework-agnostic domain core)
+				$psr4_file = AKE_PLUGIN_DIR . 'src' . DIRECTORY_SEPARATOR . str_replace( '\\', DIRECTORY_SEPARATOR, $relative_class ) . '.php';
+				if ( file_exists( $psr4_file ) ) {
+					require_once $psr4_file;
+					return;
+				}
 
-				// Separate sub-namespaces from the class name.
+				// 2. Fallback to WordPress standard naming: class-[name].php
 				$parts      = explode( '\\', $relative_class );
 				$class_leaf = array_pop( $parts );
+				$file_name  = 'class-' . strtolower( str_replace( '_', '-', $class_leaf ) ) . '.php';
 
-				// Convert class name to WordPress standard filename format:
-				// e.g., Storage_Manager -> class-storage-manager.php
-				$file_name = 'class-' . strtolower( str_replace( '_', '-', $class_leaf ) ) . '.php';
-
-				// Determine directory path based on sub-namespace.
 				$sub_dir = '';
 				if ( ! empty( $parts ) ) {
 					$sub_dir = strtolower( implode( DIRECTORY_SEPARATOR, $parts ) ) . DIRECTORY_SEPARATOR;
 				}
 
-				// Check primary directories: includes/ and admin/
 				$search_paths = array(
 					AKE_PLUGIN_DIR . 'includes' . DIRECTORY_SEPARATOR . $sub_dir . $file_name,
 					AKE_PLUGIN_DIR . 'admin' . DIRECTORY_SEPARATOR . $sub_dir . $file_name,
