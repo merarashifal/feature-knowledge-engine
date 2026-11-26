@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.0.0-alpha4] - 2026-11-27
+
+### Added
+- **Full Dataset Export & Knowledge Syndication Pipeline (`src/Export/`):**
+  - **`ExporterInterface` (`src/Export/ExporterInterface.php`):** Clean contract for streaming chunked format drivers.
+  - **`GeoJsonExporter` (`src/Export/Drivers/GeoJsonExporter.php`):** RFC 7946 GeoJSON `FeatureCollection` streaming driver with `[longitude, latitude]` projection, properties mapping, and zero memory buildup.
+  - **`JsonGraphExporter` (`src/Export/Drivers/JsonGraphExporter.php`):** Structured JSON Knowledge Graph dump streaming driver formatting nodes, metadata, and relations for external microservices and AI pipelines.
+  - **`CsvExporter` (`src/Export/Drivers/CsvExporter.php`):** Tabular CSV streaming driver with UTF-8 BOM (`\xEF\xBB\xBF`) ensuring correct rendering of Indic scripts (Devanagari, Tamil, Telugu, etc.) in Excel and Pandas.
+  - **`SqlExporter` (`src/Export/Drivers/SqlExporter.php`):** Bulk MySQL `INSERT` data dump driver with column escaping and transaction wrappers for offline database seeding and microservices.
+  - **`ExportOrchestrator` (`src/Export/ExportOrchestrator.php`):** Cursor-based (`WHERE id > :last_id LIMIT :chunk`) zero-RAM streaming orchestrator with optional `.zip` compression, SHA-256 integrity checksums, and audit logging into `ake_export_log`.
+- **WordPress Admin Export & Syndication Interface (`admin/views/exports.php`):**
+  - Interactive export dashboard with live format tiles, target scope selector (`places`, `entities`, `entity_relation`, `country`, `state`, `district`), `.zip` compression checkbox, and real-time generation status alert.
+  - Historical generated artifacts table showing file name, format, record count, file size, SHA-256 checksum, date, and secure download actions.
+  - AJAX endpoint `ake_generate_export` and secure file streaming handler `admin_post_ake_download_export`.
+- **REST API v1 Export Endpoints (`includes/class-rest.php`):**
+  - `POST /wp-json/ake/v1/export/{format}` — Headless export trigger returning artifact metadata, record count, checksum, and secure download link.
+  - `GET /wp-json/ake/v1/export/list` — Returns list of recent generated export artifacts.
+- **Standalone CLI Export Command (`bin/ake`):**
+  - `php bin/ake export --format=geojson|json|csv|sql --scope=places|entities|relations [--compress=1|0] [--batch-size=1000]`
+
+---
+
 ## [1.0.0-alpha3] - 2026-11-27
 
 ### Added

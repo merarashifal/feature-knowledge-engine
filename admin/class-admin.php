@@ -312,8 +312,91 @@ class Admin {
 	 * @return void
 	 */
 	public function render_export(): void {
-		$drivers = $this->export->get_supported_drivers();
+		$db_adapter   = new \AKE\Adapters\WordPressDatabaseAdapter();
+		$orchestrator = new \AKE\Export\ExportOrchestrator( $db_adapter, $this->storage, $this->logger );
+		$drivers      = $orchestrator->get_drivers();
+
+		// Fetch existing export log history
+		$t_export_log = $this->db->get_table( 'export_log' );
+		global $wpdb;
+		$history = array();
+		if ( $this->db->table_exists( $t_export_log ) ) {
+			$history = $wpdb->get_results( "SELECT * FROM `{$t_export_log}` ORDER BY id DESC LIMIT 20", ARRAY_A ) ?: array();
+		}
+
 		include AKE_PLUGIN_DIR . 'admin/views/exports.php';
+	}
+
+	/**
+	 * AJAX handler: Trigger dataset export generation.
+	 *
+	 * @return void
+	 */
+	public function ajax_generate_export(): void {
+		check_ajax_referer( 'ake_admin_action', 'nonce' );
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => __( 'Insufficient permissions.', 'antarman-knowledge-engine' ) ), 403 );
+		}
+
+		$format   = isset( $_POST['format'] ) ? sanitize_key( wp_unslash( $_POST['format'] ) ) : 'geojson';
+		$scope    = isset( $_POST['scope'] ) ? sanitize_key( wp_unslash( $_POST['scope'] ) ) : 'places';
+		$compress = ! empty( $_POST['compress'] );
+
+		$db_adapter   = new \AKE\Adapters\WordPressDatabaseAdapter();
+		$orchestrator = new \AKE\Export\ExportOrchestrator( $db_adapter, $this->storage, $this->logger );
+
+		try {
+			$res = $orchestrator->export( $format, $scope, array(), $compress, 1000 );
+			$res['download_url'] = admin_url( 'admin-post.php?action=ake_download_export&file=' . urlencode( $res['file_name'] ) . '&nonce=' . wp_create_nonce( 'ake_download_export' ) );
+
+			wp_send_json_success( array(
+				'message' => sprintf(
+					/* translators: 1: file name, 2: human size */
+					__( 'Export generated successfully: %1$s (%2$s)', 'antarman-knowledge-engine' ),
+					$res['file_name'],
+					$res['file_size_human']
+				),
+				'data' => $res,
+			) );
+		} catch ( \Throwable $e ) {
+			wp_send_json_error( array( 'message' => $e->getMessage() ), 500 );
+		}
+	}
+
+	/**
+	 * Securely stream and download an export artifact file.
+	 *
+	 * @return void
+	 */
+	public function post_download_export(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Unauthorized.', 'antarman-knowledge-engine' ), 403 );
+		}
+
+		$nonce = isset( $_GET['nonce'] ) ? sanitize_text_field( wp_unslash( $_GET['nonce'] ) ) : '';
+		if ( ! wp_verify_nonce( $nonce, 'ake_download_export' ) ) {
+			wp_die( esc_html__( 'Security check failed.', 'antarman-knowledge-engine' ), 403 );
+		}
+
+		$filename = isset( $_GET['file'] ) ? sanitize_file_name( wp_unslash( $_GET['file'] ) ) : '';
+		$filepath = $this->storage->get_exports_dir() . $filename;
+
+		if ( empty( $filename ) || ! file_exists( $filepath ) ) {
+			wp_die( esc_html__( 'Export file not found or has been purged.', 'antarman-knowledge-engine' ), 404 );
+		}
+
+		$mime = str_ends_with( $filename, '.zip' ) ? 'application/zip' : 'application/octet-stream';
+
+		header( 'Content-Description: File Transfer' );
+		header( 'Content-Type: ' . $mime );
+		header( 'Content-Disposition: attachment; filename="' . basename( $filename ) . '"' );
+		header( 'Content-Length: ' . filesize( $filepath ) );
+		header( 'Cache-Control: must-revalidate' );
+		header( 'Pragma: public' );
+
+		readfile( $filepath );
+		exit;
 	}
 
 	/**

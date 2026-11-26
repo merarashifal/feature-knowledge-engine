@@ -22,10 +22,10 @@ if ( 'cli' !== php_sapi_name() ) {
 	exit( 1 );
 }
 
-require_once __DIR__ . '/../includes/class-loader.php';
-AKE\Loader::register_autoloader();
-
 // Define fallback constants if not running inside WordPress
+if ( ! defined( 'ABSPATH' ) ) {
+	define( 'ABSPATH', dirname( __DIR__ ) . DIRECTORY_SEPARATOR );
+}
 if ( ! defined( 'AKE_PLUGIN_DIR' ) ) {
 	define( 'AKE_PLUGIN_DIR', dirname( __DIR__ ) . DIRECTORY_SEPARATOR );
 }
@@ -33,8 +33,11 @@ if ( ! defined( 'AKE_PLUGIN_PREFIX' ) ) {
 	define( 'AKE_PLUGIN_PREFIX', 'ake_' );
 }
 if ( ! defined( 'AKE_VERSION' ) ) {
-	define( 'AKE_VERSION', '1.0.0-alpha1' );
+	define( 'AKE_VERSION', '1.0.0-alpha4' );
 }
+
+require_once __DIR__ . '/../includes/class-loader.php';
+AKE\Loader::register_autoloader();
 
 // Minimal JSON-encode fallback helper if wp_json_encode not defined
 if ( ! function_exists( 'wp_json_encode' ) ) {
@@ -124,13 +127,17 @@ if ( 'help' === $command ) {
 	echo "  graph:entities [--type=temple]      List and search Knowledge Graph entities\n";
 	echo "  graph:subgraph <entity_id>          Extract BFS graph cluster (relations, deities, lore)\n";
 	echo "  graph:link --source=X --target=Y    Link two entities with a directed edge\n";
-	echo "  graph:near --lat=X --lng=Y          Find temples and sacred features near coordinates\n\n";
+	echo "  graph:near --lat=X --lng=Y          Find temples and sacred features near coordinates\n";
+	echo "  export --format=geojson|json|csv    Export dataset artifacts into storage/exports/\n\n";
 	echo "Options:\n";
+	echo "  --format=<format>       Export format (geojson, json, csv, sql)\n";
+	echo "  --scope=<scope>         Target scope (places, entities, relations)\n";
+	echo "  --compress=<0|1>        Compress to .zip (default: 1)\n";
 	echo "  --db-host=<host>        Override DB host (default: {$db_host})\n";
 	echo "  --db-name=<dbname>      Override DB name\n";
 	echo "  --db-user=<user>        Override DB user (default: {$db_user})\n";
 	echo "  --db-pass=<password>    Override DB password\n";
-	echo "  --batch-size=<int>      Batch upsert chunk size (default: 1000)\n\n";
+	echo "  --batch-size=<int>      Batch chunk size (default: 1000)\n\n";
 	exit( 0 );
 }
 
@@ -364,6 +371,37 @@ if ( 'graph:near' === $command ) {
 
 	foreach ( $results as $r ) {
 		printf( "%-8d %-15s %-30s %-12s\n", $r['id'], substr( $r['entity_type'], 0, 14 ), substr( $r['name'], 0, 29 ), round( (float) $r['distance_km'], 1 ) . ' km' );
+	}
+	exit( 0 );
+}
+
+if ( 'export' === $command ) {
+	$orchestrator = new AKE\Export\ExportOrchestrator( $db, $storage, $logger );
+	$format       = isset( $args['format'] ) ? (string) $args['format'] : 'geojson';
+	$scope        = isset( $args['scope'] ) ? (string) $args['scope'] : 'places';
+	$compress     = ! isset( $args['compress'] ) || '0' !== (string) $args['compress'];
+	$chunk        = isset( $args['batch-size'] ) ? (int) $args['batch-size'] : 1000;
+
+	echo "Starting Export:\n";
+	echo "  Format:   {$format}\n";
+	echo "  Scope:    {$scope}\n";
+	echo "  Compress: " . ( $compress ? 'Yes (.zip)' : 'No' ) . "\n\n";
+
+	try {
+		$res = $orchestrator->export( $format, $scope, array(), $compress, $chunk, function( int $exported ) {
+			echo sprintf( "\rExported %s records...", number_format( $exported ) );
+		} );
+
+		echo "\n\nExport Completed Successfully!\n";
+		echo "File:      {$res['file_name']}\n";
+		echo "Location:  {$res['file_path']}\n";
+		echo "Size:      {$res['file_size_human']}\n";
+		echo "Records:   " . number_format( $res['record_count'] ) . "\n";
+		echo "Duration:  {$res['duration_seconds']}s\n";
+		echo "SHA256:    {$res['checksum']}\n";
+	} catch ( \Throwable $e ) {
+		echo "\nExport Failed: " . $e->getMessage() . "\n";
+		exit( 1 );
 	}
 	exit( 0 );
 }

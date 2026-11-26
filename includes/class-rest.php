@@ -199,6 +199,38 @@ class REST {
 				},
 			)
 		);
+
+		// Headless Export Generation Trigger Endpoint
+		register_rest_route(
+			self::NAMESPACE,
+			'/export/(?P<format>[a-zA-Z]+)',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'trigger_export' ),
+				'permission_callback' => function( WP_REST_Request $request ) {
+					return current_user_can( 'manage_options' );
+				},
+				'args'                => array(
+					'format'     => array( 'type' => 'string', 'required' => true ),
+					'scope'      => array( 'type' => 'string', 'default' => 'places' ),
+					'compress'   => array( 'type' => 'boolean', 'default' => true ),
+					'batch_size' => array( 'type' => 'integer', 'default' => 1000 ),
+				),
+			)
+		);
+
+		// List Generated Export Artifacts Endpoint
+		register_rest_route(
+			self::NAMESPACE,
+			'/export/list',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'get_export_list' ),
+				'permission_callback' => function( WP_REST_Request $request ) {
+					return current_user_can( 'manage_options' );
+				},
+			)
+		);
 	}
 
 	/**
@@ -219,7 +251,11 @@ class REST {
 					'/places/{id}'       => 'Detailed place metadata with vernacular aliases.',
 					'/entities'          => 'Knowledge graph catalog (temples, deities, festivals, rivers, mountains).',
 					'/entities/{id}'     => 'Entity profile with graph relations and attributes.',
+					'/entities/{id}/graph' => 'Extract BFS subgraph cluster (relations, deities, lore).',
+					'/graph/search'      => 'Spatial proximity radial search across knowledge graph entities.',
 					'/import/geonames'   => 'Headless batch ingestion controller.',
+					'/export/{format}'   => 'Stream & generate dataset export archive (geojson, json, csv, sql).',
+					'/export/list'       => 'List recent generated export artifacts.',
 				),
 			),
 			200
@@ -572,5 +608,82 @@ class REST {
 
 		$results = $search_mgr->find_near( $lat, $lng, $radius_km, $type, $limit );
 		return new WP_REST_Response( array( 'data' => $results, 'count' => count( $results ) ), 200 );
+	}
+
+	/**
+	 * Headless Trigger Dataset Export Endpoint via REST API.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function trigger_export( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$format     = sanitize_key( (string) $request->get_param( 'format' ) );
+		$scope      = sanitize_key( (string) ( $request->get_param( 'scope' ) ?: 'places' ) );
+		$compress   = (bool) ( $request->get_param( 'compress' ) ?? true );
+		$batch_size = max( 100, min( 10000, (int) ( $request->get_param( 'batch_size' ) ?: 1000 ) ) );
+
+		$db_adapter   = new WordPressDatabaseAdapter();
+		$storage      = Storage::get_instance();
+		$logger       = Logger::get_instance();
+		$orchestrator = new \AKE\Export\ExportOrchestrator( $db_adapter, $storage, $logger );
+
+		try {
+			$result = $orchestrator->export( $format, $scope, array(), $compress, $batch_size );
+			$result['download_url'] = admin_url( 'admin-post.php?action=ake_download_export&file=' . urlencode( $result['file_name'] ) . '&nonce=' . wp_create_nonce( 'ake_download_export' ) );
+
+			return new WP_REST_Response(
+				array(
+					'status'  => 'success',
+					'message' => 'Export artifact generated successfully.',
+					'data'    => $result,
+				),
+				201
+			);
+		} catch ( \Throwable $e ) {
+			return new WP_Error(
+				'export_error',
+				$e->getMessage(),
+				array( 'status' => 500 )
+			);
+		}
+	}
+
+	/**
+	 * List Generated Export Artifacts via REST API.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response
+	 */
+	public function get_export_list( WP_REST_Request $request ): WP_REST_Response {
+		global $wpdb;
+		$db           = new DB();
+		$t_export_log = $db->get_table( 'export_log' );
+
+		$results = array();
+		if ( $db->table_exists( $t_export_log ) ) {
+			$rows = $wpdb->get_results( "SELECT * FROM `{$t_export_log}` ORDER BY id DESC LIMIT 50", ARRAY_A ) ?: array();
+			foreach ( $rows as $row ) {
+				$download_url = admin_url( 'admin-post.php?action=ake_download_export&file=' . urlencode( (string) $row['file_name'] ) . '&nonce=' . wp_create_nonce( 'ake_download_export' ) );
+				$results[]    = array(
+					'id'              => (int) $row['id'],
+					'format'          => (string) $row['format'],
+					'file_name'       => (string) $row['file_name'],
+					'file_size'       => (int) $row['file_size'],
+					'file_size_human' => Utils::bytes_to_human( (int) $row['file_size'] ),
+					'record_count'    => (int) $row['record_count'],
+					'checksum'        => (string) $row['checksum'],
+					'download_url'    => $download_url,
+					'created_at'      => (string) $row['created_at'],
+				);
+			}
+		}
+
+		return new WP_REST_Response(
+			array(
+				'count' => count( $results ),
+				'data'  => $results,
+			),
+			200
+		);
 	}
 }

@@ -62,6 +62,8 @@ class Loader {
 					return;
 				}
 
+				$relative_class = substr( $class_name, 4 );
+
 				// 1. Check PSR-4 path in src/ (Framework-agnostic domain core)
 				$psr4_file = AKE_PLUGIN_DIR . 'src' . DIRECTORY_SEPARATOR . str_replace( '\\', DIRECTORY_SEPARATOR, $relative_class ) . '.php';
 				if ( file_exists( $psr4_file ) ) {

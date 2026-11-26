@@ -43,12 +43,16 @@
 
 ---
 
-## Phase 4: Full Export & Syndication Pipeline
-- [ ] GeoJSON streaming exporter for GIS mapping layers
-- [ ] Structured JSON Knowledge Graph dump generator
-- [ ] CSV / Spreadsheet tabular exporter with filters
-- [ ] MySQL raw SQL dump generator for direct database transfers
-- [ ] Background export jobs with zip compression and download links
+## Phase 4: Full Export & Syndication Pipeline (Completed in v1.0.0-alpha4)
+- [x] GeoJSON streaming exporter for GIS mapping layers (`src/Export/Drivers/GeoJsonExporter.php`)
+- [x] Structured JSON Knowledge Graph dump generator (`src/Export/Drivers/JsonGraphExporter.php`)
+- [x] CSV / Spreadsheet tabular exporter with Indic UTF-8 BOM (`src/Export/Drivers/CsvExporter.php`)
+- [x] MySQL raw SQL dump generator for direct database transfers (`src/Export/Drivers/SqlExporter.php`)
+- [x] Zero-memory cursor streaming orchestrator with SHA-256 checksums (`src/Export/ExportOrchestrator.php`)
+- [x] Automated Zip archive compression and disk management
+- [x] Interactive Export Management UI & Historical Artifacts Table (`admin/views/exports.php`)
+- [x] Headless CLI Export Command (`bin/ake export`)
+- [x] REST API v1 Export Endpoints (`POST /ake/v1/export/{format}`, `GET /ake/v1/export/list`)
 
 ---
 

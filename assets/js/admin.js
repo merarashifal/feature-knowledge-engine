@@ -441,5 +441,104 @@
 		$('#ake-close-inspector-btn').on('click', function () {
 			$('#ake-subgraph-inspector').slideUp(200);
 		});
+
+		// 9. Export Artifact Generator
+		$('#ake-export-form').on('submit', function (e) {
+			e.preventDefault();
+
+			var $btn = $('#ake-generate-export-btn');
+			var $statusBox = $('#ake-export-status-box');
+			var $statusContent = $('#ake-export-status-content');
+
+			var format = $('input[name="export_format"]:checked').val();
+			var scope = $('#export_scope').val();
+			var compress = $('#export_compress').is(':checked') ? 1 : 0;
+
+			$btn.prop('disabled', true).html('<span class="dashicons dashicons-update spin"></span> Streaming Artifact...');
+			$statusBox.css({
+				'display': 'block',
+				'background': 'rgba(14, 165, 233, 0.1)',
+				'border': '1px solid rgba(14, 165, 233, 0.3)',
+				'color': '#38bdf8'
+			});
+			$statusContent.html('<span class="dashicons dashicons-update spin"></span> Export in progress... Streaming database records to disk handle and computing SHA-256 checksum...');
+
+			$.ajax({
+				url: akeAdmin.ajax_url,
+				type: 'POST',
+				dataType: 'json',
+				data: {
+					action: 'ake_generate_export',
+					nonce: akeAdmin.nonce,
+					format: format,
+					scope: scope,
+					compress: compress
+				},
+				success: function (res) {
+					$btn.prop('disabled', false).html('<span class="dashicons dashicons-cloud-saved"></span> Stream & Generate Export');
+
+					if (res.success) {
+						var d = res.data.data;
+						$statusBox.css({
+							'background': 'rgba(34, 197, 94, 0.1)',
+							'border': '1px solid rgba(34, 197, 94, 0.3)',
+							'color': '#4ade80'
+						});
+
+						var successHtml = '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">' +
+							'<div>' +
+								'<strong style="font-size:15px;">✓ ' + (res.data.message || 'Export generated successfully!') + '</strong><br>' +
+								'<span style="color:#94a3b8; font-size:12px;">Records: ' + d.record_count.toLocaleString() + ' | Duration: ' + d.duration_seconds + 's | SHA256: <code>' + d.checksum.substring(0, 16) + '...</code></span>' +
+							'</div>' +
+							'<div>' +
+								'<a href="' + d.download_url + '" class="button button-primary" style="display:inline-flex; align-items:center; gap:6px;">' +
+									'<span class="dashicons dashicons-download"></span> Download ' + d.file_name +
+								'</a>' +
+							'</div>' +
+						'</div>';
+
+						$statusContent.html(successHtml);
+
+						// Append to history table
+						$('#ake-no-exports-row').remove();
+						var newRow = '<tr>' +
+							'<td><strong><code>' + d.file_name + '</code></strong></td>' +
+							'<td><span class="ake-pill ake-pill-info">' + format.toUpperCase() + '</span></td>' +
+							'<td>' + d.record_count.toLocaleString() + '</td>' +
+							'<td>' + d.file_size_human + '</td>' +
+							'<td><code style="font-size:11px; color:#94a3b8;" title="' + d.checksum + '">' + d.checksum.substring(0, 16) + '...</code></td>' +
+							'<td>Just now</td>' +
+							'<td style="text-align:right;">' +
+								'<a href="' + d.download_url + '" class="button button-small button-secondary">' +
+									'<span class="dashicons dashicons-download" style="vertical-align:middle; font-size:16px;"></span> Download' +
+								'</a>' +
+							'</td>' +
+						'</tr>';
+
+						$('#ake-export-history-tbody').prepend(newRow);
+					} else {
+						$statusBox.css({
+							'background': 'rgba(239, 68, 68, 0.1)',
+							'border': '1px solid rgba(239, 68, 68, 0.3)',
+							'color': '#ef4444'
+						});
+						$statusContent.html('<strong>Export Failed:</strong> ' + (res.data.message || 'Unknown error occurred.'));
+					}
+				},
+				error: function (xhr) {
+					$btn.prop('disabled', false).html('<span class="dashicons dashicons-cloud-saved"></span> Stream & Generate Export');
+					$statusBox.css({
+						'background': 'rgba(239, 68, 68, 0.1)',
+						'border': '1px solid rgba(239, 68, 68, 0.3)',
+						'color': '#ef4444'
+					});
+					var msg = 'Network error during export.';
+					if (xhr.responseJSON && xhr.responseJSON.data && xhr.responseJSON.data.message) {
+						msg = xhr.responseJSON.data.message;
+					}
+					$statusContent.html('<strong>Export Failed:</strong> ' + msg);
+				}
+			});
+		});
 	});
 })(jQuery);
