@@ -7,6 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.0.0-alpha2] - 2026-11-27
+
+### Added
+- **Decoupled Hexagonal Core & Multi-Environment Architecture (`src/`):**
+  - Standalone contracts layer (`src/Contracts/`): `DatabaseInterface`, `HttpClientInterface`, `StorageInterface`, `LoggerInterface`.
+  - Dual database adapters (`src/Adapters/`): `WordPressDatabaseAdapter` (for `$wpdb`) and `PdoDatabaseAdapter` (for headless MySQL 8 / MariaDB execution).
+  - Dual HTTP adapters: `WordPressHttpAdapter` (for `wp_remote_*`) and `CurlHttpAdapter` (for high-speed cURL streaming).
+  - Enhanced autoloader in `includes/class-loader.php` supporting standard PSR-4 paths in `src/`.
+- **Zero-Memory Streaming Parser (`src/GeoNames/TsvStreamParser.php`):**
+  - PHP generator-based chunked streaming reader capable of processing multi-gigabyte `.txt` and `.zip` archives with constant low RAM usage.
+- **GeoNames Remote Asset Downloader (`src/GeoNames/GeoNamesDownloader.php`):**
+  - Chunked file streaming downloader with audit logs recorded in `ake_download_log`.
+  - One-click fetching of `countryInfo.txt`, `admin1CodesASCII.txt`, `admin2Codes.txt`, `IN.zip`, and custom country codes.
+- **Multi-Phase GeoNames Ingestion Pipeline (`src/GeoNames/GeoNamesImporter.php`):**
+  - Sequential ingestion: Countries -> States -> Districts -> Places -> Vernacular Alternate Names.
+  - High-performance batch upsert engine (`INSERT ... ON DUPLICATE KEY UPDATE`) operating in 500-2000 row chunks.
+  - Feature Code mapper (`src/GeoNames/FeatureCodeMapper.php`) translating GeoNames feature codes (`PPL`, `TPL`, `STM`, `HLL`, `OBS`, `GHAT`) into place types and auto-projecting sacred/cultural nodes into the Universal Knowledge Graph (`ake_entity`).
+- **Standalone CLI Executable Binary (`bin/ake`):**
+  - Full-featured CLI runner for headless, Docker, terminal, and microservice ingestion:
+    - `php bin/ake stats`
+    - `php bin/ake download:geonames --dataset=all`
+    - `php bin/ake import:geonames --country=IN --batch-size=1000`
+- **REST API v1 Live Endpoints (`includes/class-rest.php`):**
+  - `GET /wp-json/ake/v1/places` (paginated text search and Haversine radial distance queries)
+  - `GET /wp-json/ake/v1/places/{id}` (single place details + vernacular aliases)
+  - `GET /wp-json/ake/v1/entities` (Knowledge Graph entity catalog by type e.g. temple, river, mountain)
+  - `GET /wp-json/ake/v1/entities/{id}` (single entity + connected graph relations)
+  - `POST /wp-json/ake/v1/import/geonames` (headless ingestion trigger endpoint)
+- **Interactive Ingestion Control Room & Remote Staging UI:**
+  - Modernized `admin/views/downloads.php` with one-click download buttons, status badges, and custom country support.
+  - Modernized `admin/views/imports.php` with multi-stage progress tracking bar, country/batch-size selectors, and live terminal logging.
+  - Enhanced `assets/js/admin.js` driving sequential AJAX phase execution without timeout.
+
+---
+
 ## [1.0.0-alpha1] - 2026-11-13
 
 ### Added

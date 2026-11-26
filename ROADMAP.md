@@ -19,13 +19,16 @@
 
 ---
 
-## Phase 2: GeoNames & Geospatial Ingestion
-- [ ] GeoNames Remote Downloader (Automated retrieval of `IN.zip`, `allCountries.zip`)
-- [ ] Zip extraction and streaming parser (memory-efficient line-by-line reading)
-- [ ] Country, State, District, and Place relational mapper
-- [ ] Vernacular alternate names importer (`alternateNamesV2.zip`)
-- [ ] Batch processing queue worker via WP-Cron and Action Scheduler fallback
-- [ ] Admin UI progress bar with live polling of pending/completed tasks
+## Phase 2: GeoNames & Geospatial Ingestion (Completed in v1.0.0-alpha2)
+- [x] Decoupled Hexagonal Core & Multi-Environment Architecture (Pure PHP 8.1+ standalone support)
+- [x] GeoNames Remote Downloader (Automated retrieval of `countryInfo.txt`, `admin1CodesASCII.txt`, `admin2Codes.txt`, `IN.zip`, `{ISO}.zip`)
+- [x] Zip extraction and streaming parser (Memory-efficient line-by-line streaming reading via PHP Generators)
+- [x] Country, State, District, and Place relational mapper with batch upserts
+- [x] Vernacular alternate names importer (`alternateNames.zip` / `alternateNamesV2.zip`)
+- [x] Knowledge Graph auto-projection from GeoNames Feature Codes (`TPL`, `STM`, `MT`, `OBS`, `GHAT`)
+- [x] Standalone CLI binary (`bin/ake`) for headless terminal/Docker ingestion
+- [x] REST API v1 endpoints for `/places`, `/places/{id}`, `/entities`, `/entities/{id}`, and `/import/geonames`
+- [x] Interactive Ingestion Control Room with real-time multi-stage progress tracking
 
 ---
 

@@ -366,4 +366,155 @@ class Admin {
 		$telemetry = $this->dashboard->get_telemetry_data();
 		wp_send_json_success( $telemetry );
 	}
+
+	/**
+	 * AJAX handler: Trigger download of a GeoNames archive.
+	 *
+	 * @return void
+	 */
+	public function ajax_download_dataset(): void {
+		check_ajax_referer( 'ake_admin_action', 'nonce' );
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => __( 'Insufficient permissions.', 'antarman-knowledge-engine' ) ), 403 );
+		}
+
+		$dataset_key = isset( $_POST['dataset_key'] ) ? sanitize_key( wp_unslash( $_POST['dataset_key'] ) ) : 'country_info';
+		$country_iso = isset( $_POST['country_iso'] ) ? strtoupper( sanitize_text_field( wp_unslash( $_POST['country_iso'] ) ) ) : 'IN';
+
+		$db_adapter = new \AKE\Adapters\WordPressDatabaseAdapter();
+		$http       = new \AKE\Adapters\WordPressHttpAdapter();
+		$downloader = new \AKE\GeoNames\GeoNamesDownloader( $http, $this->storage, $db_adapter, $this->logger );
+
+		try {
+			if ( 'places_country' === $dataset_key ) {
+				$path = $downloader->download_country_places( $country_iso, null, true );
+			} else {
+				$path = $downloader->download_dataset( $dataset_key, null, true );
+			}
+
+			$size = file_exists( $path ) ? (int) filesize( $path ) : 0;
+
+			wp_send_json_success(
+				array(
+					'message'    => sprintf(
+						/* translators: 1: dataset key, 2: human size */
+						__( 'Successfully downloaded %1$s (%2$s).', 'antarman-knowledge-engine' ),
+						$dataset_key,
+						Utils::bytes_to_human( $size )
+					),
+					'path'       => $path,
+					'size_human' => Utils::bytes_to_human( $size ),
+				)
+			);
+		} catch ( \Throwable $e ) {
+			wp_send_json_error( array( 'message' => $e->getMessage() ), 500 );
+		}
+	}
+
+	/**
+	 * AJAX handler: Run a specific ingestion phase.
+	 *
+	 * @return void
+	 */
+	public function ajax_run_ingestion_chunk(): void {
+		check_ajax_referer( 'ake_admin_action', 'nonce' );
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => __( 'Insufficient permissions.', 'antarman-knowledge-engine' ) ), 403 );
+		}
+
+		$step        = isset( $_POST['step'] ) ? sanitize_key( wp_unslash( $_POST['step'] ) ) : 'countries';
+		$country_iso = isset( $_POST['country_iso'] ) ? strtoupper( sanitize_text_field( wp_unslash( $_POST['country_iso'] ) ) ) : 'IN';
+		$batch_size  = isset( $_POST['batch_size'] ) ? max( 100, min( 5000, (int) $_POST['batch_size'] ) ) : 1000;
+
+		$db_adapter = new \AKE\Adapters\WordPressDatabaseAdapter();
+		$importer   = new \AKE\GeoNames\GeoNamesImporter( $db_adapter, $this->logger );
+
+		try {
+			$downloads_dir = $this->storage->get_downloads_dir();
+
+			if ( 'countries' === $step ) {
+				$file = $downloads_dir . 'countryInfo.txt';
+				if ( ! file_exists( $file ) ) {
+					throw new \RuntimeException( __( 'countryInfo.txt not found. Please download it first.', 'antarman-knowledge-engine' ) );
+				}
+				$res = $importer->import_countries( $file );
+				wp_send_json_success( array( 'step' => 'countries', 'processed' => $res['processed'], 'next_step' => 'states' ) );
+			}
+
+			if ( 'states' === $step ) {
+				$file = $downloads_dir . 'admin1CodesASCII.txt';
+				if ( ! file_exists( $file ) ) {
+					throw new \RuntimeException( __( 'admin1CodesASCII.txt not found. Please download it first.', 'antarman-knowledge-engine' ) );
+				}
+				$res = $importer->import_states( $file, $country_iso );
+				wp_send_json_success( array( 'step' => 'states', 'processed' => $res['processed'], 'next_step' => 'districts' ) );
+			}
+
+			if ( 'districts' === $step ) {
+				$file = $downloads_dir . 'admin2Codes.txt';
+				if ( ! file_exists( $file ) ) {
+					throw new \RuntimeException( __( 'admin2Codes.txt not found. Please download it first.', 'antarman-knowledge-engine' ) );
+				}
+				$res = $importer->import_districts( $file, $country_iso );
+				wp_send_json_success( array( 'step' => 'districts', 'processed' => $res['processed'], 'next_step' => 'places' ) );
+			}
+
+			if ( 'places' === $step ) {
+				$file = $downloads_dir . "{$country_iso}.zip";
+				if ( ! file_exists( $file ) ) {
+					$file = $downloads_dir . "{$country_iso}.txt";
+				}
+				if ( ! file_exists( $file ) ) {
+					throw new \RuntimeException( sprintf( __( 'Places archive %s.zip not found. Please download it first.', 'antarman-knowledge-engine' ), $country_iso ) );
+				}
+				$res = $importer->import_places( $file, null, $batch_size );
+				wp_send_json_success( array(
+					'step'               => 'places',
+					'processed_places'   => $res['processed_places'],
+					'projected_entities' => $res['projected_entities'],
+					'next_step'          => 'complete',
+				) );
+			}
+
+			wp_send_json_error( array( 'message' => __( 'Unknown ingestion step.', 'antarman-knowledge-engine' ) ) );
+		} catch ( \Throwable $e ) {
+			wp_send_json_error( array( 'message' => $e->getMessage() ), 500 );
+		}
+	}
+
+	/**
+	 * AJAX handler: Retrieve status of staged files in downloads directory.
+	 *
+	 * @return void
+	 */
+	public function ajax_get_dataset_status(): void {
+		check_ajax_referer( 'ake_admin_action', 'nonce' );
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => __( 'Insufficient permissions.', 'antarman-knowledge-engine' ) ), 403 );
+		}
+
+		$downloads_dir = $this->storage->get_downloads_dir();
+		$files = array(
+			'country_info' => 'countryInfo.txt',
+			'admin1_codes' => 'admin1CodesASCII.txt',
+			'admin2_codes' => 'admin2Codes.txt',
+			'places_in'    => 'IN.zip',
+		);
+
+		$status = array();
+		foreach ( $files as $key => $file ) {
+			$path   = $downloads_dir . $file;
+			$exists = file_exists( $path ) && filesize( $path ) > 0;
+			$status[ $key ] = array(
+				'filename'   => $file,
+				'exists'     => $exists,
+				'size_human' => $exists ? Utils::bytes_to_human( (int) filesize( $path ) ) : '0 B',
+			);
+		}
+
+		wp_send_json_success( array( 'datasets' => $status ) );
+	}
 }

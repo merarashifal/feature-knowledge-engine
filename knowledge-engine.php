@@ -178,6 +178,9 @@ final class Engine {
 			$this->loader->add_action( 'admin_init', $this->admin->get_settings(), 'register_settings' );
 			$this->loader->add_action( 'wp_ajax_ake_clear_logs', $this->admin, 'ajax_clear_logs' );
 			$this->loader->add_action( 'wp_ajax_ake_system_health', $this->admin, 'ajax_system_health' );
+			$this->loader->add_action( 'wp_ajax_ake_download_dataset', $this->admin, 'ajax_download_dataset' );
+			$this->loader->add_action( 'wp_ajax_ake_run_ingestion_chunk', $this->admin, 'ajax_run_ingestion_chunk' );
+			$this->loader->add_action( 'wp_ajax_ake_get_dataset_status', $this->admin, 'ajax_get_dataset_status' );
 		}
 	}
 
