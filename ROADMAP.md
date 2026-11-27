@@ -56,14 +56,20 @@
 
 ---
 
-## Phase 5: REST API & Ecosystem Integration
-- [ ] Public and authenticated REST endpoints:
+## Phase 5: REST API & Ecosystem Integration (Completed in v1.0.0-alpha5)
+- [x] Public and authenticated REST endpoints:
   - `GET /ake/v1/places` (Geospatial search, bounds, nearby places)
+  - `GET /ake/v1/places/lookup` & `GET /ake/v1/astrology/location` (Horoscope coordinates, elevation, timezone, LMT offset)
   - `GET /ake/v1/entities` (Catalog search, filter by entity type)
-  - `GET /ake/v1/entities/{id}/graph` (Subgraph traversal)
-  - `GET /ake/v1/hierarchy` (Country -> State -> District tree)
-- [ ] SDK & Helper wrappers for Antarman consumers (*MeraRashifal*, *ZodiacBee*, *Palm Reading AI*, etc.)
-- [ ] API Key authentication and rate-limiting options
+  - `GET /ake/v1/entities/{id}/graph` (BFS Subgraph cluster traversal)
+  - `GET /ake/v1/hierarchy` (Country -> State -> District -> Places relational tree)
+- [x] Official SDK client libraries for Antarman consumers (*MeraRashifal*, *ZodiacBee*, *Palm Reading AI*, etc.):
+  - PHP Client SDK (`sdk/php/src/AkeClient.php`)
+  - Python Client SDK (`sdk/python/ake_client.py`)
+  - TypeScript / Next.js SDK (`sdk/typescript/ake-client.ts`)
+- [x] Multi-product API Key authentication and sliding-window rate-limiting (`src/Auth/ApiKeyManager.php`, `includes/class-auth.php`)
+- [x] Admin API Keys & Developer Center with live code generation (`admin/views/api-keys.php`)
+- [x] Headless CLI API Key management commands (`bin/ake key:*`)
 
 ---
 

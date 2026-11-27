@@ -33,7 +33,7 @@ if ( ! defined( 'AKE_PLUGIN_PREFIX' ) ) {
 	define( 'AKE_PLUGIN_PREFIX', 'ake_' );
 }
 if ( ! defined( 'AKE_VERSION' ) ) {
-	define( 'AKE_VERSION', '1.0.0-alpha4' );
+	define( 'AKE_VERSION', '1.0.0-alpha5' );
 }
 
 require_once __DIR__ . '/../includes/class-loader.php';
@@ -128,7 +128,10 @@ if ( 'help' === $command ) {
 	echo "  graph:subgraph <entity_id>          Extract BFS graph cluster (relations, deities, lore)\n";
 	echo "  graph:link --source=X --target=Y    Link two entities with a directed edge\n";
 	echo "  graph:near --lat=X --lng=Y          Find temples and sacred features near coordinates\n";
-	echo "  export --format=geojson|json|csv    Export dataset artifacts into storage/exports/\n\n";
+	echo "  export --format=geojson|json|csv    Export dataset artifacts into storage/exports/\n";
+	echo "  key:create --name=<name>            Issue a new API Key for an external consumer\n";
+	echo "  key:list                            List all active and revoked API keys\n";
+	echo "  key:revoke <key_id>                 Revoke an API key\n\n";
 	echo "Options:\n";
 	echo "  --format=<format>       Export format (geojson, json, csv, sql)\n";
 	echo "  --scope=<scope>         Target scope (places, entities, relations)\n";
@@ -401,6 +404,85 @@ if ( 'export' === $command ) {
 		echo "SHA256:    {$res['checksum']}\n";
 	} catch ( \Throwable $e ) {
 		echo "\nExport Failed: " . $e->getMessage() . "\n";
+		exit( 1 );
+	}
+	exit( 0 );
+}
+
+if ( 'key:create' === $command ) {
+	$key_mgr = new AKE\Auth\ApiKeyManager( $db, $storage, $logger );
+	$name    = isset( $args['name'] ) ? (string) $args['name'] : 'External Consumer';
+	$tier    = isset( $args['tier'] ) ? (string) $args['tier'] : 'standard';
+	$limit   = isset( $args['limit'] ) ? (int) $args['limit'] : 60;
+
+	try {
+		$res = $key_mgr->create_key( $name, $tier, $limit );
+		echo "API Key Generated Successfully!\n";
+		echo "--------------------------------------------------------\n";
+		echo "Consumer:   {$res['name']}\n";
+		echo "Key ID:     #{$res['id']}\n";
+		echo "Prefix:     {$res['key_prefix']}\n";
+		echo "Tier:       {$res['tier']}\n";
+		echo "Rate Limit: {$res['rate_limit']} req/min\n";
+		echo "SECRET KEY: {$res['raw_key']}\n";
+		echo "--------------------------------------------------------\n";
+		echo "SAVE THIS SECRET KEY NOW. It will never be shown again!\n\n";
+	} catch ( \Throwable $e ) {
+		echo "Error generating key: " . $e->getMessage() . "\n";
+		exit( 1 );
+	}
+	exit( 0 );
+}
+
+if ( 'key:list' === $command ) {
+	$key_mgr = new AKE\Auth\ApiKeyManager( $db, $storage, $logger );
+	$keys    = $key_mgr->list_keys( 50 );
+
+	if ( empty( $keys ) ) {
+		echo "No API keys found.\n";
+		exit( 0 );
+	}
+
+	echo sprintf( "%-5s | %-25s | %-16s | %-10s | %-10s | %-10s\n", 'ID', 'Consumer Name', 'Prefix', 'Tier', 'Limit', 'Status' );
+	echo str_repeat( '-', 85 ) . "\n";
+	foreach ( $keys as $k ) {
+		echo sprintf(
+			"%-5d | %-25s | %-16s | %-10s | %-10s | %-10s\n",
+			(int) $k['id'],
+			substr( (string) $k['name'], 0, 25 ),
+			(string) $k['key_prefix'],
+			(string) $k['tier'],
+			$k['rate_limit'] . '/min',
+			(string) $k['status']
+		);
+	}
+	echo "\n";
+	exit( 0 );
+}
+
+if ( 'key:revoke' === $command ) {
+	$key_mgr = new AKE\Auth\ApiKeyManager( $db, $storage, $logger );
+	$key_id  = 0;
+	foreach ( array_slice( $argv, 2 ) as $arg ) {
+		if ( ! str_starts_with( $arg, '--' ) && is_numeric( $arg ) ) {
+			$key_id = (int) $arg;
+			break;
+		}
+	}
+	if ( $key_id <= 0 && isset( $args['id'] ) ) {
+		$key_id = (int) $args['id'];
+	}
+
+	if ( $key_id <= 0 ) {
+		echo "Usage: php bin/ake key:revoke <key_id>\n";
+		exit( 1 );
+	}
+
+	$success = $key_mgr->revoke_key( $key_id );
+	if ( $success ) {
+		echo "API Key #{$key_id} has been revoked successfully.\n";
+	} else {
+		echo "Failed to revoke API Key #{$key_id}.\n";
 		exit( 1 );
 	}
 	exit( 0 );

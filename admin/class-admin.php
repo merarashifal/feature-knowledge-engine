@@ -178,6 +178,15 @@ class Admin {
 
 		add_submenu_page(
 			'ake-dashboard',
+			__( 'API Keys & Developer SDKs — Antarman Knowledge Engine', 'antarman-knowledge-engine' ),
+			__( 'API Keys & SDKs', 'antarman-knowledge-engine' ),
+			$capability,
+			'ake-api-keys',
+			array( $this, 'render_api_keys' )
+		);
+
+		add_submenu_page(
+			'ake-dashboard',
 			__( 'Settings — Antarman Knowledge Engine', 'antarman-knowledge-engine' ),
 			__( 'Settings', 'antarman-knowledge-engine' ),
 			$capability,
@@ -397,6 +406,84 @@ class Admin {
 
 		readfile( $filepath );
 		exit;
+	}
+
+	/**
+	 * Render API Keys & Developer SDKs screen.
+	 *
+	 * @return void
+	 */
+	public function render_api_keys(): void {
+		$db_adapter = new \AKE\Adapters\WordPressDatabaseAdapter();
+		$key_mgr    = new \AKE\Auth\ApiKeyManager( $db_adapter, $this->storage, $this->logger );
+		$keys       = $key_mgr->list_keys( 100 );
+
+		include AKE_PLUGIN_DIR . 'admin/views/api-keys.php';
+	}
+
+	/**
+	 * AJAX handler: Generate a new API Key.
+	 *
+	 * @return void
+	 */
+	public function ajax_create_api_key(): void {
+		check_ajax_referer( 'ake_admin_action', 'nonce' );
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => __( 'Insufficient permissions.', 'antarman-knowledge-engine' ) ), 403 );
+		}
+
+		$name        = isset( $_POST['name'] ) ? sanitize_text_field( wp_unslash( $_POST['name'] ) ) : '';
+		$tier        = isset( $_POST['tier'] ) ? sanitize_key( wp_unslash( $_POST['tier'] ) ) : 'standard';
+		$rate_limit  = isset( $_POST['rate_limit'] ) ? max( 1, (int) $_POST['rate_limit'] ) : 60;
+		$permissions = isset( $_POST['permissions'] ) && is_array( $_POST['permissions'] )
+			? array_map( 'sanitize_key', wp_unslash( $_POST['permissions'] ) )
+			: array( 'read' );
+
+		if ( empty( $name ) ) {
+			wp_send_json_error( array( 'message' => __( 'API Key name is required.', 'antarman-knowledge-engine' ) ), 400 );
+		}
+
+		$db_adapter = new \AKE\Adapters\WordPressDatabaseAdapter();
+		$key_mgr    = new \AKE\Auth\ApiKeyManager( $db_adapter, $this->storage, $this->logger );
+
+		try {
+			$created = $key_mgr->create_key( $name, $tier, $rate_limit, $permissions );
+			wp_send_json_success( array(
+				'message' => __( 'API Key created successfully. Copy the key now as it will not be shown again!', 'antarman-knowledge-engine' ),
+				'data'    => $created,
+			) );
+		} catch ( \Throwable $e ) {
+			wp_send_json_error( array( 'message' => $e->getMessage() ), 500 );
+		}
+	}
+
+	/**
+	 * AJAX handler: Revoke API Key.
+	 *
+	 * @return void
+	 */
+	public function ajax_revoke_api_key(): void {
+		check_ajax_referer( 'ake_admin_action', 'nonce' );
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => __( 'Insufficient permissions.', 'antarman-knowledge-engine' ) ), 403 );
+		}
+
+		$key_id = isset( $_POST['key_id'] ) ? (int) $_POST['key_id'] : 0;
+		if ( $key_id <= 0 ) {
+			wp_send_json_error( array( 'message' => __( 'Invalid API Key ID.', 'antarman-knowledge-engine' ) ), 400 );
+		}
+
+		$db_adapter = new \AKE\Adapters\WordPressDatabaseAdapter();
+		$key_mgr    = new \AKE\Auth\ApiKeyManager( $db_adapter, $this->storage, $this->logger );
+
+		$revoked = $key_mgr->revoke_key( $key_id );
+		if ( $revoked ) {
+			wp_send_json_success( array( 'message' => sprintf( __( 'API Key #%d revoked.', 'antarman-knowledge-engine' ), $key_id ) ) );
+		} else {
+			wp_send_json_error( array( 'message' => __( 'Failed to revoke API Key.', 'antarman-knowledge-engine' ) ), 500 );
+		}
 	}
 
 	/**

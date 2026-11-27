@@ -540,5 +540,144 @@
 				}
 			});
 		});
+
+		// 10. API Key Management
+		$('#ake-open-create-key-btn').on('click', function () {
+			$('#ake-create-key-modal').css('display', 'flex');
+			$('#key_name').val('').focus();
+		});
+
+		$('#ake-close-create-key-btn').on('click', function () {
+			$('#ake-create-key-modal').hide();
+		});
+
+		$('#key_tier').on('change', function () {
+			var tier = $(this).val();
+			if ('pro' === tier) {
+				$('#key_rate_limit').val(300);
+			} else if ('unlimited' === tier) {
+				$('#key_rate_limit').val(5000);
+			} else {
+				$('#key_rate_limit').val(60);
+			}
+		});
+
+		$('#ake-create-key-form').on('submit', function (e) {
+			e.preventDefault();
+
+			var $btn = $('#ake-submit-create-key-btn');
+			var name = $('#key_name').val();
+			var tier = $('#key_tier').val();
+			var rateLimit = $('#key_rate_limit').val();
+			var perms = [];
+			$('input[name="key_permissions[]"]:checked').each(function () {
+				perms.push($(this).val());
+			});
+
+			$btn.prop('disabled', true).text('Generating...');
+
+			$.ajax({
+				url: akeAdmin.ajax_url,
+				type: 'POST',
+				dataType: 'json',
+				data: {
+					action: 'ake_create_api_key',
+					nonce: akeAdmin.nonce,
+					name: name,
+					tier: tier,
+					rate_limit: rateLimit,
+					permissions: perms
+				},
+				success: function (res) {
+					$btn.prop('disabled', false).text('Generate Key');
+					if (res.success) {
+						var d = res.data.data;
+						$('#ake-create-key-modal').hide();
+
+						// Show secret key banner
+						$('#ake-new-raw-key').val(d.raw_key);
+						$('#ake-new-key-alert').slideDown(200);
+
+						// Append to table
+						$('#ake-no-keys-row').remove();
+						var row = '<tr id="ake-key-row-' + d.id + '">' +
+							'<td><strong>' + d.name + '</strong></td>' +
+							'<td><code>' + d.key_prefix + '</code></td>' +
+							'<td><span class="ake-pill ake-pill-info">' + d.tier.toUpperCase() + '</span></td>' +
+							'<td>' + Number(d.rate_limit).toLocaleString() + ' /min</td>' +
+							'<td>0</td>' +
+							'<td>Never</td>' +
+							'<td><span class="ake-pill ake-pill-success">ACTIVE</span></td>' +
+							'<td style="text-align:right;">' +
+								'<button type="button" class="button button-small button-link-delete ake-revoke-key-btn" data-id="' + d.id + '" data-name="' + d.name + '">Revoke</button>' +
+							'</td>' +
+						'</tr>';
+						$('#ake-keys-tbody').prepend(row);
+					} else {
+						alert('Failed to create API key: ' + (res.data.message || 'Unknown error'));
+					}
+				},
+				error: function () {
+					$btn.prop('disabled', false).text('Generate Key');
+					alert('Network error creating API Key.');
+				}
+			});
+		});
+
+		// Copy API Key
+		$('#ake-copy-key-btn').on('click', function () {
+			var $input = $('#ake-new-raw-key');
+			$input.select();
+			navigator.clipboard.writeText($input.val()).then(function () {
+				$('#ake-copy-status').fadeIn(150).delay(2000).fadeOut(200);
+			});
+		});
+
+		// Revoke API Key
+		$(document).on('click', '.ake-revoke-key-btn', function () {
+			var keyId = $(this).data('id');
+			var name = $(this).data('name');
+
+			if (!confirm('Are you sure you want to revoke API Key for "' + name + '"? Any applications using this key will be blocked immediately.')) {
+				return;
+			}
+
+			var $btn = $(this);
+			$btn.prop('disabled', true).text('Revoking...');
+
+			$.ajax({
+				url: akeAdmin.ajax_url,
+				type: 'POST',
+				dataType: 'json',
+				data: {
+					action: 'ake_revoke_api_key',
+					nonce: akeAdmin.nonce,
+					key_id: keyId
+				},
+				success: function (res) {
+					if (res.success) {
+						var $row = $('#ake-key-row-' + keyId);
+						$row.find('.ake-pill-success').replaceWith('<span class="ake-pill" style="background:#475569; color:#cbd5e1;">REVOKED</span>');
+						$btn.replaceWith('<span style="color:#64748b; font-size:12px;">—</span>');
+					} else {
+						alert('Failed to revoke API Key: ' + (res.data.message || 'Error'));
+						$btn.prop('disabled', false).text('Revoke');
+					}
+				},
+				error: function () {
+					alert('Network error revoking API Key.');
+					$btn.prop('disabled', false).text('Revoke');
+				}
+			});
+		});
+
+		// 11. SDK Documentation Tabs
+		$('.ake-tab-btn').on('click', function () {
+			var tabId = $(this).data('tab');
+			$('.ake-tab-btn').removeClass('ake-tab-active button-primary');
+			$(this).addClass('ake-tab-active button-primary');
+			$('.ake-tab-pane').hide();
+			$('#' + tabId).fadeIn(150);
+		});
 	});
 })(jQuery);

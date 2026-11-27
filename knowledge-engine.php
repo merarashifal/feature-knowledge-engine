@@ -3,7 +3,7 @@
  * Plugin Name:       Antarman Knowledge Engine
  * Plugin URI:        https://antarman.com
  * Description:       Enterprise Knowledge Graph, Geospatial Hub, and Entity Relationship System for the Antarman ecosystem.
- * Version:           1.0.0-alpha4
+ * Version:           1.0.0-alpha5
  * Requires at least: 6.0
  * Requires PHP:      8.1
  * Author:            Antarman Technologies
@@ -27,8 +27,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Core Plugin Constants.
-define( 'AKE_VERSION', '1.0.0-alpha4' );
-define( 'AKE_DB_VERSION', '100' );
+define( 'AKE_VERSION', '1.0.0-alpha5' );
+define( 'AKE_DB_VERSION', '101' );
 define( 'AKE_PLUGIN_FILE', __FILE__ );
 define( 'AKE_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'AKE_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -167,6 +167,10 @@ final class Engine {
 		// Automatic database schema verification and migration on admin_init.
 		$this->loader->add_action( 'admin_init', $this->version, 'check_and_migrate' );
 
+		// API Key authentication and sliding-window rate limiting for REST API.
+		$auth = new Auth();
+		$this->loader->add_filter( 'rest_authentication_errors', $auth, 'authenticate_rest_request' );
+
 		// Register REST API namespace.
 		$rest = new REST();
 		$this->loader->add_action( 'rest_api_init', $rest, 'register_routes' );
@@ -186,6 +190,8 @@ final class Engine {
 			$this->loader->add_action( 'wp_ajax_ake_get_entity_subgraph', $this->admin, 'ajax_get_entity_subgraph' );
 			$this->loader->add_action( 'wp_ajax_ake_generate_export', $this->admin, 'ajax_generate_export' );
 			$this->loader->add_action( 'admin_post_ake_download_export', $this->admin, 'post_download_export' );
+			$this->loader->add_action( 'wp_ajax_ake_create_api_key', $this->admin, 'ajax_create_api_key' );
+			$this->loader->add_action( 'wp_ajax_ake_revoke_api_key', $this->admin, 'ajax_revoke_api_key' );
 		}
 	}
 

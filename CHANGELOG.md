@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.0.0-alpha5] - 2026-11-27
+
+### Added
+- **Multi-Product API Key Authentication & Rate Limiting Subsystem (`src/Auth/`):**
+  - **`ApiKeyManager` (`src/Auth/ApiKeyManager.php`):** Issues cryptographically secure 256-bit API keys with prefixing (`ake_live_...`), SHA-256 hash storage, access tier management (Standard, Pro, Unlimited), and file-backed sliding-window rate limiting.
+  - **`ApiKeyMiddleware` (`src/Auth/ApiKeyMiddleware.php`):** Standalone HTTP request authenticator and rate-limiter for headless microservices, Docker containers, and standalone PHP execution.
+  - **`Auth` Guard (`includes/class-auth.php`):** Intercepts WordPress REST API authentication (`rest_authentication_errors`), authenticating bearer tokens and verifying permissions for external consumer systems.
+  - **Database Migration to Schema v101:** Added `ake_api_key` table with UUID v4, SHA-256 key hash, tier, sliding rate limit, permissions, origin controls, and telemetry counters.
+- **Specialized Astrological & Hierarchy Endpoints (`includes/class-rest.php` & `src/Graph/`):**
+  - **`HierarchyManager` (`src/Graph/HierarchyManager.php`):** Administrative tree query resolver (Country -> State -> District -> Places).
+  - `GET /wp-json/ake/v1/places/lookup` & `/wp-json/ake/v1/astrology/location` — Purpose-built Vedic astrology endpoint returning high-precision GPS coordinates, IANA timezone, elevation, Local Mean Time (LMT) solar baseline offset, administrative hierarchy, and vernacular native script aliases.
+  - `GET /wp-json/ake/v1/hierarchy` — Traversal endpoint for geographic administrative trees.
+- **Official Client SDKs for Antarman Product Ecosystem (`sdk/`):**
+  - **PHP Client SDK (`sdk/php/`):** Zero-dependency PHP 8.1+ client library (`AkeClient`) with fluent methods for MeraRashifal, ZodiacBee, and Palm Reading AI.
+  - **Python Client SDK (`sdk/python/`):** Zero-dependency Python 3.8+ library (`ake_client.py`) using standard library for Python microservices and AI report pipelines.
+  - **TypeScript Client SDK (`sdk/typescript/`):** Typed TypeScript/JavaScript library (`ake-client.ts`) for Node.js 18+, Next.js, and modern frontend apps.
+- **WordPress Admin API Keys & Developer Center (`admin/views/api-keys.php`):**
+  - Submenu **API Keys & SDKs** with interactive key generation modal, one-time secret key copy banner, instant revocation, and tabbed quickstart code snippets for all supported languages.
+  - AJAX actions: `ake_create_api_key`, `ake_revoke_api_key`.
+- **Standalone CLI Key Management (`bin/ake`):**
+  - `php bin/ake key:create --name=<name> [--tier=standard] [--limit=60]`
+  - `php bin/ake key:list`
+  - `php bin/ake key:revoke <key_id>`
+
+---
+
 ## [1.0.0-alpha4] - 2026-11-27
 
 ### Added

@@ -77,6 +77,53 @@ class REST {
 			)
 		);
 
+		// Specialized Astrological & Horoscope Location Lookup Endpoint
+		register_rest_route(
+			self::NAMESPACE,
+			'/places/lookup',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'lookup_place' ),
+				'permission_callback' => '__return_true',
+				'args'                => array(
+					'query'   => array( 'type' => 'string', 'required' => true, 'sanitize_callback' => 'sanitize_text_field' ),
+					'country' => array( 'type' => 'string', 'default' => 'IN', 'sanitize_callback' => 'sanitize_text_field' ),
+				),
+			)
+		);
+
+		// Semantic Alias: /astrology/location
+		register_rest_route(
+			self::NAMESPACE,
+			'/astrology/location',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'lookup_place' ),
+				'permission_callback' => '__return_true',
+				'args'                => array(
+					'query'   => array( 'type' => 'string', 'required' => true, 'sanitize_callback' => 'sanitize_text_field' ),
+					'country' => array( 'type' => 'string', 'default' => 'IN', 'sanitize_callback' => 'sanitize_text_field' ),
+				),
+			)
+		);
+
+		// Administrative Hierarchy Endpoint (Country -> State -> District -> Place)
+		register_rest_route(
+			self::NAMESPACE,
+			'/hierarchy',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'get_hierarchy' ),
+				'permission_callback' => '__return_true',
+				'args'                => array(
+					'country'  => array( 'type' => 'string', 'sanitize_callback' => 'sanitize_text_field' ),
+					'state'    => array( 'type' => 'integer' ),
+					'district' => array( 'type' => 'integer' ),
+					'limit'    => array( 'type' => 'integer', 'default' => 50 ),
+				),
+			)
+		);
+
 		// Single Place Detail Endpoint
 		register_rest_route(
 			self::NAMESPACE,
@@ -138,7 +185,7 @@ class REST {
 				'methods'             => WP_REST_Server::CREATABLE,
 				'callback'            => array( $this, 'create_entity' ),
 				'permission_callback' => function( WP_REST_Request $request ) {
-					return current_user_can( 'manage_options' );
+					return current_user_can( 'manage_options' ) || Auth::has_permission( 'write' );
 				},
 			)
 		);
@@ -151,7 +198,7 @@ class REST {
 				'methods'             => WP_REST_Server::CREATABLE,
 				'callback'            => array( $this, 'create_relation' ),
 				'permission_callback' => function( WP_REST_Request $request ) {
-					return current_user_can( 'manage_options' );
+					return current_user_can( 'manage_options' ) || Auth::has_permission( 'write' );
 				},
 			)
 		);
@@ -164,7 +211,7 @@ class REST {
 				'methods'             => WP_REST_Server::DELETABLE,
 				'callback'            => array( $this, 'delete_relation' ),
 				'permission_callback' => function( WP_REST_Request $request ) {
-					return current_user_can( 'manage_options' );
+					return current_user_can( 'manage_options' ) || Auth::has_permission( 'admin' );
 				},
 			)
 		);
@@ -195,7 +242,7 @@ class REST {
 				'methods'             => WP_REST_Server::CREATABLE,
 				'callback'            => array( $this, 'trigger_geonames_ingestion' ),
 				'permission_callback' => function( WP_REST_Request $request ) {
-					return current_user_can( 'manage_options' );
+					return current_user_can( 'manage_options' ) || Auth::has_permission( 'admin' );
 				},
 			)
 		);
@@ -208,7 +255,7 @@ class REST {
 				'methods'             => WP_REST_Server::CREATABLE,
 				'callback'            => array( $this, 'trigger_export' ),
 				'permission_callback' => function( WP_REST_Request $request ) {
-					return current_user_can( 'manage_options' );
+					return current_user_can( 'manage_options' ) || Auth::has_permission( 'admin' );
 				},
 				'args'                => array(
 					'format'     => array( 'type' => 'string', 'required' => true ),
@@ -227,7 +274,7 @@ class REST {
 				'methods'             => WP_REST_Server::READABLE,
 				'callback'            => array( $this, 'get_export_list' ),
 				'permission_callback' => function( WP_REST_Request $request ) {
-					return current_user_can( 'manage_options' );
+					return current_user_can( 'manage_options' ) || Auth::has_permission( 'read' );
 				},
 			)
 		);
@@ -247,15 +294,18 @@ class REST {
 				'version'   => AKE_VERSION,
 				'status'    => 'active',
 				'routes'    => array(
-					'/places'            => 'Geospatial place search, coordinates, bounding radius, and hierarchy.',
-					'/places/{id}'       => 'Detailed place metadata with vernacular aliases.',
-					'/entities'          => 'Knowledge graph catalog (temples, deities, festivals, rivers, mountains).',
-					'/entities/{id}'     => 'Entity profile with graph relations and attributes.',
+					'/places'              => 'Geospatial place search, coordinates, bounding radius, and hierarchy.',
+					'/places/lookup'       => 'Specialized horoscope and panchang coordinates, timezone, and LMT calculation.',
+					'/astrology/location'  => 'Astrology & Horoscope location lookup alias.',
+					'/hierarchy'           => 'Administrative tree navigation (Country -> State -> District -> Places).',
+					'/places/{id}'         => 'Detailed place metadata with vernacular aliases.',
+					'/entities'            => 'Knowledge graph catalog (temples, deities, festivals, rivers, mountains).',
+					'/entities/{id}'       => 'Entity profile with graph relations and attributes.',
 					'/entities/{id}/graph' => 'Extract BFS subgraph cluster (relations, deities, lore).',
-					'/graph/search'      => 'Spatial proximity radial search across knowledge graph entities.',
-					'/import/geonames'   => 'Headless batch ingestion controller.',
-					'/export/{format}'   => 'Stream & generate dataset export archive (geojson, json, csv, sql).',
-					'/export/list'       => 'List recent generated export artifacts.',
+					'/graph/search'        => 'Spatial proximity radial search across knowledge graph entities.',
+					'/import/geonames'     => 'Headless batch ingestion controller.',
+					'/export/{format}'     => 'Stream & generate dataset export archive (geojson, json, csv, sql).',
+					'/export/list'         => 'List recent generated export artifacts.',
 				),
 			),
 			200
@@ -682,6 +732,82 @@ class REST {
 			array(
 				'count' => count( $results ),
 				'data'  => $results,
+			),
+			200
+		);
+	}
+
+	/**
+	 * Specialized Horoscope & Panchang Location Lookup Endpoint.
+	 *
+	 * Returns full spatial and timezone parameters required for Vedic astrology
+	 * algorithms (used by MeraRashifal, ZodiacBee, Palm Reading AI).
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function lookup_place( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$query   = (string) $request->get_param( 'query' );
+		$country = (string) ( $request->get_param( 'country' ) ?: 'IN' );
+
+		if ( empty( trim( $query ) ) ) {
+			return new WP_Error( 'missing_query', __( 'Query parameter is required.', 'antarman-knowledge-engine' ), array( 'status' => 400 ) );
+		}
+
+		$db_adapter = new WordPressDatabaseAdapter();
+		$hierarchy  = new \AKE\Graph\HierarchyManager( $db_adapter );
+
+		$result = $hierarchy->lookup_horoscope_location( $query, $country );
+
+		if ( null === $result ) {
+			return new WP_Error( 'place_not_found', sprintf( __( 'Location "%s" not found.', 'antarman-knowledge-engine' ), $query ), array( 'status' => 404 ) );
+		}
+
+		return new WP_REST_Response(
+			array(
+				'status' => 'success',
+				'data'   => $result,
+			),
+			200
+		);
+	}
+
+	/**
+	 * Administrative Hierarchy Navigation Endpoint.
+	 *
+	 * Returns Country -> State -> District -> Place relational tree nodes.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response
+	 */
+	public function get_hierarchy( WP_REST_Request $request ): WP_REST_Response {
+		$country  = $request->get_param( 'country' );
+		$state    = (int) $request->get_param( 'state' );
+		$district = (int) $request->get_param( 'district' );
+		$limit    = max( 1, min( 500, (int) ( $request->get_param( 'limit' ) ?: 50 ) ) );
+
+		$db_adapter = new WordPressDatabaseAdapter();
+		$hierarchy  = new \AKE\Graph\HierarchyManager( $db_adapter );
+
+		if ( ! empty( $district ) ) {
+			$data  = $hierarchy->get_places_in_district( $district, $limit );
+			$level = 'places';
+		} elseif ( ! empty( $state ) ) {
+			$data  = $hierarchy->get_districts( $state );
+			$level = 'districts';
+		} elseif ( ! empty( $country ) ) {
+			$data  = $hierarchy->get_states( (string) $country );
+			$level = 'states';
+		} else {
+			$data  = $hierarchy->get_countries();
+			$level = 'countries';
+		}
+
+		return new WP_REST_Response(
+			array(
+				'level' => $level,
+				'count' => count( $data ),
+				'data'  => $data,
 			),
 			200
 		);

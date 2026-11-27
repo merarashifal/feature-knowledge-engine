@@ -1,0 +1,11 @@
+{
+  "name": "@antarman/knowledge-engine-sdk",
+  "version": "1.0.0-alpha5",
+  "description": "Official TypeScript/JavaScript Client SDK for Antarman Knowledge Engine (AKE) — powering MeraRashifal, ZodiacBee, Palm Reading AI, and Panchang.",
+  "main": "ake-client.ts",
+  "types": "ake-client.ts",
+  "scripts": {},
+  "keywords": ["antarman", "knowledge-graph", "astrology", "panchang", "horoscope", "geospatial"],
+  "author": "Antarman Technologies",
+  "license": "GPL-2.0-or-later"
+}

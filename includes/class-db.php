@@ -42,6 +42,7 @@ class DB {
 		'import_log',
 		'export_log',
 		'download_log',
+		'api_key',
 		'version_history',
 	);
 
@@ -109,6 +110,7 @@ class DB {
 		$t_import_log      = $this->get_table( 'import_log' );
 		$t_export_log      = $this->get_table( 'export_log' );
 		$t_download_log    = $this->get_table( 'download_log' );
+		$t_api_key         = $this->get_table( 'api_key' );
 		$t_version_history = $this->get_table( 'version_history' );
 
 		return "
@@ -338,6 +340,28 @@ CREATE TABLE {$t_download_log} (
   status varchar(20) not null default 'completed',
   created_at datetime not null default current_timestamp,
   PRIMARY KEY  (id),
+  KEY idx_status (status)
+) {$charset_collate};
+
+CREATE TABLE {$t_api_key} (
+  id bigint(20) unsigned not null auto_increment,
+  uuid char(36) not null,
+  name varchar(100) not null,
+  key_prefix varchar(16) not null,
+  key_hash char(64) not null,
+  tier varchar(20) not null default 'standard',
+  rate_limit int(10) unsigned not null default 60,
+  permissions text not null,
+  allowed_origins text default null,
+  last_used_at datetime default null,
+  request_count bigint(20) unsigned not null default 0,
+  status varchar(20) not null default 'active',
+  created_at datetime not null default current_timestamp,
+  updated_at datetime not null default current_timestamp on update current_timestamp,
+  PRIMARY KEY  (id),
+  UNIQUE KEY uk_uuid (uuid),
+  UNIQUE KEY uk_key_hash (key_hash),
+  KEY idx_key_prefix (key_prefix),
   KEY idx_status (status)
 ) {$charset_collate};
 
