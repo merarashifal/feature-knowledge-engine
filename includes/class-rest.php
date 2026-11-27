@@ -278,6 +278,55 @@ class REST {
 				},
 			)
 		);
+
+		// AI Semantic Vector Search Endpoint
+		register_rest_route(
+			self::NAMESPACE,
+			'/ai/semantic-search',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'semantic_search' ),
+				'permission_callback' => '__return_true',
+				'args'                => array(
+					'query'     => array( 'type' => 'string', 'required' => true, 'sanitize_callback' => 'sanitize_text_field' ),
+					'type'      => array( 'type' => 'string', 'sanitize_callback' => 'sanitize_key' ),
+					'limit'     => array( 'type' => 'integer', 'default' => 10 ),
+					'min_score' => array( 'type' => 'number', 'default' => 0.05 ),
+				),
+			)
+		);
+
+		// AI Knowledge Graph Narrative & Report Generator Endpoint
+		register_rest_route(
+			self::NAMESPACE,
+			'/ai/narrative/(?P<id>[a-zA-Z0-9\-_]+)',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'get_ai_narrative' ),
+				'permission_callback' => '__return_true',
+				'args'                => array(
+					'style' => array( 'type' => 'string', 'default' => 'astrological', 'sanitize_callback' => 'sanitize_key' ),
+					'depth' => array( 'type' => 'integer', 'default' => 1 ),
+				),
+			)
+		);
+
+		// AI Batch Semantic Vector Indexer Endpoint
+		register_rest_route(
+			self::NAMESPACE,
+			'/ai/index',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'trigger_ai_index' ),
+				'permission_callback' => function( WP_REST_Request $request ) {
+					return current_user_can( 'manage_options' ) || Auth::has_permission( 'admin' );
+				},
+				'args'                => array(
+					'chunk_size'  => array( 'type' => 'integer', 'default' => 200 ),
+					'reindex_all' => array( 'type' => 'boolean', 'default' => false ),
+				),
+			)
+		);
 	}
 
 	/**
@@ -306,6 +355,9 @@ class REST {
 					'/import/geonames'     => 'Headless batch ingestion controller.',
 					'/export/{format}'     => 'Stream & generate dataset export archive (geojson, json, csv, sql).',
 					'/export/list'         => 'List recent generated export artifacts.',
+					'/ai/semantic-search'  => 'Natural language vector similarity search across lore and entities.',
+					'/ai/narrative/{id}'   => 'Zero-cost Knowledge Graph AI narrative and report generator.',
+					'/ai/index'            => 'Batch vector embedding indexer.',
 				),
 			),
 			200
@@ -811,5 +863,98 @@ class REST {
 			),
 			200
 		);
+	}
+
+	/**
+	 * Natural Language Semantic Vector Search Endpoint.
+	 *
+	 * Performs zero-cost local cosine similarity search across lore and entities.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function semantic_search( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$query     = (string) $request->get_param( 'query' );
+		$type      = $request->get_param( 'type' ) ? sanitize_key( (string) $request->get_param( 'type' ) ) : null;
+		$limit     = max( 1, min( 100, (int) ( $request->get_param( 'limit' ) ?: 10 ) ) );
+		$min_score = (float) ( $request->get_param( 'min_score' ) ?: 0.05 );
+
+		if ( empty( trim( $query ) ) ) {
+			return new WP_Error( 'missing_query', __( 'Search query is required.', 'antarman-knowledge-engine' ), array( 'status' => 400 ) );
+		}
+
+		$db_adapter = new WordPressDatabaseAdapter();
+		$logger     = Logger::get_instance();
+		$engine     = new \AKE\AI\VectorSearchEngine( $db_adapter, $logger );
+
+		$results = $engine->search( $query, $type, $limit, $min_score );
+
+		return new WP_REST_Response(
+			array(
+				'status'  => 'success',
+				'query'   => $query,
+				'count'   => count( $results ),
+				'results' => $results,
+			),
+			200
+		);
+	}
+
+	/**
+	 * Zero-Cost Knowledge Graph Narrative & AI Report Generator Endpoint.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function get_ai_narrative( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$entity_id = (string) $request->get_param( 'id' );
+		$style     = (string) ( $request->get_param( 'style' ) ?: 'astrological' );
+		$depth     = max( 1, min( 2, (int) ( $request->get_param( 'depth' ) ?: 1 ) ) );
+
+		$db_adapter = new WordPressDatabaseAdapter();
+		$logger     = Logger::get_instance();
+		$narrative  = new \AKE\AI\GraphNarrativeEngine( $db_adapter, $logger );
+
+		try {
+			$report = $narrative->generate_narrative( $entity_id, $style, $depth );
+			return new WP_REST_Response(
+				array(
+					'status' => 'success',
+					'data'   => $report,
+				),
+				200
+			);
+		} catch ( \Throwable $e ) {
+			return new WP_Error( 'narrative_error', $e->getMessage(), array( 'status' => 404 ) );
+		}
+	}
+
+	/**
+	 * Trigger Batch Semantic Vector Indexing Endpoint.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function trigger_ai_index( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$chunk_size  = max( 50, min( 1000, (int) ( $request->get_param( 'chunk_size' ) ?: 200 ) ) );
+		$reindex_all = (bool) ( $request->get_param( 'reindex_all' ) ?? false );
+
+		$db_adapter = new WordPressDatabaseAdapter();
+		$logger     = Logger::get_instance();
+		$indexer    = new \AKE\AI\SemanticIndexer( $db_adapter, $logger );
+
+		try {
+			$stats = $indexer->index_all( $chunk_size, $reindex_all );
+			return new WP_REST_Response(
+				array(
+					'status'  => 'success',
+					'message' => 'Semantic indexing completed successfully.',
+					'stats'   => $stats,
+				),
+				200
+			);
+		} catch ( \Throwable $e ) {
+			return new WP_Error( 'indexing_error', $e->getMessage(), array( 'status' => 500 ) );
+		}
 	}
 }

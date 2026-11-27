@@ -152,6 +152,39 @@ export class AkeClient {
     return this.get('/wp-json/ake/v1/graph/search', params);
   }
 
+  /**
+   * Natural language semantic vector search across lore and entities.
+   */
+  public async semanticSearch(params: {
+    query: string;
+    type?: string;
+    limit?: number;
+    min_score?: number;
+  }): Promise<unknown> {
+    return this.post('/wp-json/ake/v1/ai/semantic-search', params);
+  }
+
+  /**
+   * Synthesize an automated Knowledge Graph AI narrative / report.
+   */
+  public async getNarrative(
+    entityId: string | number,
+    style: 'astrological' | 'pilgrimage' | 'cultural' = 'astrological',
+    depth = 1
+  ): Promise<unknown> {
+    return this.get(`/wp-json/ake/v1/ai/narrative/${encodeURIComponent(entityId)}`, { style, depth });
+  }
+
+  /**
+   * Trigger batch vector embedding indexing on server.
+   */
+  public async triggerAiIndex(params: {
+    chunk_size?: number;
+    reindex_all?: boolean;
+  } = {}): Promise<unknown> {
+    return this.post('/wp-json/ake/v1/ai/index', params);
+  }
+
   public async get<T = unknown>(endpoint: string, query?: Record<string, unknown>): Promise<T> {
     let url = this.baseUrl + endpoint;
     if (query) {

@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.0.0-alpha6] - 2026-11-27
+
+### Added
+- **100% Free / Zero-Cost AI & Semantic Search Subsystem (`src/AI/`):**
+  - **`EmbeddingProviderInterface` (`src/AI/Contracts/EmbeddingProviderInterface.php`):** Provider-agnostic contract for vector generation.
+  - **`LocalTfIdfEmbeddingDriver` (`src/AI/Drivers/LocalTfIdfEmbeddingDriver.php`):** Pure PHP 8.1+ subword/character 3-gram feature-hashing driver with L2 unit normalization. Zero external API calls, zero dependencies, zero operating cost.
+  - **`LocalOllamaEmbeddingDriver` (`src/AI/Drivers/LocalOllamaEmbeddingDriver.php`):** Optional driver for self-hosted free neural embedding models (e.g. `nomic-embed-text`, `bge-small`) via local Ollama.
+  - **`VectorSearchEngine` (`src/AI/VectorSearchEngine.php`):** Mathematical Cosine Similarity search engine ranking entities directly in MySQL and PHP with zero external vector database dependencies.
+  - **`GraphNarrativeEngine` (`src/AI/GraphNarrativeEngine.php`):** Zero-cost Knowledge Graph algorithmic storyteller generating rich astrological, pilgrimage, and cultural narrative reports via BFS cluster traversal.
+  - **`SemanticIndexer` (`src/AI/SemanticIndexer.php`):** High-throughput, streaming batch vectorizer storing dense vector arrays into `ake_entity.ai_attributes`.
+- **REST API v1 AI Endpoints (`includes/class-rest.php`):**
+  - `POST /wp-json/ake/v1/ai/semantic-search` — Natural language semantic vector search.
+  - `GET /wp-json/ake/v1/ai/narrative/{id}` — Algorithmic knowledge graph report generator.
+  - `POST /wp-json/ake/v1/ai/index` — Batch vector embedding indexer.
+- **WordPress Admin AI Center (`admin/views/ai.php`):**
+  - Submenu **AI & Semantic Search** with real-time vector coverage telemetry, semantic search tester with similarity score pills, interactive AI narrative synthesizer, and batch vector indexing runner.
+- **Standalone CLI AI Commands (`bin/ake`):**
+  - `php bin/ake ai:search "<query>" [--limit=10] [--type=temple]`
+  - `php bin/ake ai:narrative <entity_id> [--style=astrological|pilgrimage|cultural]`
+  - `php bin/ake ai:index [--batch-size=200]`
+- **SDK Updates for AI Operations (`sdk/`):**
+  - Added `semanticSearch`, `getNarrative`, and `triggerAiIndex` across PHP, Python, and TypeScript SDKs.
+
+---
+
 ## [1.0.0-alpha5] - 2026-11-27
 
 ### Added

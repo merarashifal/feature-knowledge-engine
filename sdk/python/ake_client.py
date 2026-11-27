@@ -120,6 +120,36 @@ class AkeClient:
             params["type"] = entity_type
         return self.get("/wp-json/ake/v1/graph/search", params)
 
+    def semantic_search(
+        self,
+        query: str,
+        entity_type: Optional[str] = None,
+        limit: int = 10,
+        min_score: float = 0.05,
+    ) -> Dict[str, Any]:
+        """Natural language semantic vector search across lore and entities."""
+        payload: Dict[str, Any] = {"query": query, "limit": limit, "min_score": min_score}
+        if entity_type:
+            payload["type"] = entity_type
+        return self.post("/wp-json/ake/v1/ai/semantic-search", payload)
+
+    def get_narrative(
+        self,
+        entity_id: Union[int, str],
+        style: str = "astrological",
+        depth: int = 1,
+    ) -> Dict[str, Any]:
+        """Synthesize an automated Knowledge Graph AI narrative / report."""
+        return self.get(f"/wp-json/ake/v1/ai/narrative/{urllib.parse.quote(str(entity_id))}", {"style": style, "depth": depth})
+
+    def trigger_ai_index(
+        self,
+        chunk_size: int = 200,
+        reindex_all: bool = False,
+    ) -> Dict[str, Any]:
+        """Trigger batch vector embedding indexing on server."""
+        return self.post("/wp-json/ake/v1/ai/index", {"chunk_size": chunk_size, "reindex_all": reindex_all})
+
     def get(self, endpoint: str, query: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """Execute HTTP GET request."""
         url = self.base_url + endpoint

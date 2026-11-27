@@ -3,7 +3,7 @@
  * Plugin Name:       Antarman Knowledge Engine
  * Plugin URI:        https://antarman.com
  * Description:       Enterprise Knowledge Graph, Geospatial Hub, and Entity Relationship System for the Antarman ecosystem.
- * Version:           1.0.0-alpha5
+ * Version:           1.0.0-alpha6
  * Requires at least: 6.0
  * Requires PHP:      8.1
  * Author:            Antarman Technologies
@@ -27,7 +27,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Core Plugin Constants.
-define( 'AKE_VERSION', '1.0.0-alpha5' );
+define( 'AKE_VERSION', '1.0.0-alpha6' );
 define( 'AKE_DB_VERSION', '101' );
 define( 'AKE_PLUGIN_FILE', __FILE__ );
 define( 'AKE_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
@@ -192,6 +192,9 @@ final class Engine {
 			$this->loader->add_action( 'admin_post_ake_download_export', $this->admin, 'post_download_export' );
 			$this->loader->add_action( 'wp_ajax_ake_create_api_key', $this->admin, 'ajax_create_api_key' );
 			$this->loader->add_action( 'wp_ajax_ake_revoke_api_key', $this->admin, 'ajax_revoke_api_key' );
+			$this->loader->add_action( 'wp_ajax_ake_semantic_search', $this->admin, 'ajax_semantic_search' );
+			$this->loader->add_action( 'wp_ajax_ake_generate_ai_narrative', $this->admin, 'ajax_generate_ai_narrative' );
+			$this->loader->add_action( 'wp_ajax_ake_run_ai_indexing', $this->admin, 'ajax_run_ai_indexing' );
 		}
 	}
 

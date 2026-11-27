@@ -187,6 +187,15 @@ class Admin {
 
 		add_submenu_page(
 			'ake-dashboard',
+			__( 'AI & Semantic Search — Antarman Knowledge Engine', 'antarman-knowledge-engine' ),
+			__( 'AI & Semantic Search', 'antarman-knowledge-engine' ),
+			$capability,
+			'ake-ai',
+			array( $this, 'render_ai' )
+		);
+
+		add_submenu_page(
+			'ake-dashboard',
 			__( 'Settings — Antarman Knowledge Engine', 'antarman-knowledge-engine' ),
 			__( 'Settings', 'antarman-knowledge-engine' ),
 			$capability,
@@ -483,6 +492,115 @@ class Admin {
 			wp_send_json_success( array( 'message' => sprintf( __( 'API Key #%d revoked.', 'antarman-knowledge-engine' ), $key_id ) ) );
 		} else {
 			wp_send_json_error( array( 'message' => __( 'Failed to revoke API Key.', 'antarman-knowledge-engine' ) ), 500 );
+		}
+	}
+
+	/**
+	 * Render AI & Semantic Search Hub.
+	 *
+	 * @return void
+	 */
+	public function render_ai(): void {
+		$db_adapter = new \AKE\Adapters\WordPressDatabaseAdapter();
+		$indexer    = new \AKE\AI\SemanticIndexer( $db_adapter, $this->logger );
+		$stats      = $indexer->get_stats();
+
+		include AKE_PLUGIN_DIR . 'admin/views/ai.php';
+	}
+
+	/**
+	 * AJAX handler: Natural Language Semantic Vector Search.
+	 *
+	 * @return void
+	 */
+	public function ajax_semantic_search(): void {
+		check_ajax_referer( 'ake_admin_action', 'nonce' );
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => __( 'Insufficient permissions.', 'antarman-knowledge-engine' ) ), 403 );
+		}
+
+		$query     = isset( $_POST['query'] ) ? sanitize_text_field( wp_unslash( $_POST['query'] ) ) : '';
+		$type      = isset( $_POST['type'] ) && ! empty( $_POST['type'] ) ? sanitize_key( wp_unslash( $_POST['type'] ) ) : null;
+		$limit     = isset( $_POST['limit'] ) ? max( 1, min( 50, (int) $_POST['limit'] ) ) : 10;
+		$min_score = isset( $_POST['min_score'] ) ? (float) $_POST['min_score'] : 0.05;
+
+		if ( empty( $query ) ) {
+			wp_send_json_error( array( 'message' => __( 'Search query cannot be empty.', 'antarman-knowledge-engine' ) ), 400 );
+		}
+
+		$db_adapter = new \AKE\Adapters\WordPressDatabaseAdapter();
+		$engine     = new \AKE\AI\VectorSearchEngine( $db_adapter, $this->logger );
+
+		$results = $engine->search( $query, $type, $limit, $min_score );
+
+		wp_send_json_success( array(
+			'count'   => count( $results ),
+			'results' => $results,
+		) );
+	}
+
+	/**
+	 * AJAX handler: Knowledge Graph Narrative Generation.
+	 *
+	 * @return void
+	 */
+	public function ajax_generate_ai_narrative(): void {
+		check_ajax_referer( 'ake_admin_action', 'nonce' );
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => __( 'Insufficient permissions.', 'antarman-knowledge-engine' ) ), 403 );
+		}
+
+		$entity_id = isset( $_POST['entity_id'] ) ? sanitize_text_field( wp_unslash( $_POST['entity_id'] ) ) : '';
+		$style     = isset( $_POST['style'] ) ? sanitize_key( wp_unslash( $_POST['style'] ) ) : 'astrological';
+
+		if ( empty( $entity_id ) ) {
+			wp_send_json_error( array( 'message' => __( 'Entity ID or Slug is required.', 'antarman-knowledge-engine' ) ), 400 );
+		}
+
+		$db_adapter = new \AKE\Adapters\WordPressDatabaseAdapter();
+		$narrative  = new \AKE\AI\GraphNarrativeEngine( $db_adapter, $this->logger );
+
+		try {
+			$report = $narrative->generate_narrative( $entity_id, $style, 1 );
+			wp_send_json_success( $report );
+		} catch ( \Throwable $e ) {
+			wp_send_json_error( array( 'message' => $e->getMessage() ), 404 );
+		}
+	}
+
+	/**
+	 * AJAX handler: Trigger Batch Semantic Vector Indexing.
+	 *
+	 * @return void
+	 */
+	public function ajax_run_ai_indexing(): void {
+		check_ajax_referer( 'ake_admin_action', 'nonce' );
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => __( 'Insufficient permissions.', 'antarman-knowledge-engine' ) ), 403 );
+		}
+
+		$chunk_size  = isset( $_POST['chunk_size'] ) ? max( 50, min( 500, (int) $_POST['chunk_size'] ) ) : 200;
+		$reindex_all = ! empty( $_POST['reindex_all'] );
+
+		$db_adapter = new \AKE\Adapters\WordPressDatabaseAdapter();
+		$indexer    = new \AKE\AI\SemanticIndexer( $db_adapter, $this->logger );
+
+		try {
+			$stats = $indexer->index_all( $chunk_size, $reindex_all );
+			wp_send_json_success( array(
+				'message' => sprintf(
+					/* translators: 1: indexed count, 2: duration seconds */
+					__( 'Semantic indexing finished: %1$d entities vectorized in %2$ss.', 'antarman-knowledge-engine' ),
+					$stats['indexed'],
+					$stats['duration_seconds']
+				),
+				'stats'   => $stats,
+			) );
+		} catch ( \Throwable $e ) {
+			wp_send_json_error( array( 'message' => $e->getMessage() ), 500 );
 		}
 	}
 

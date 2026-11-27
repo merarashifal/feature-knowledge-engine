@@ -73,8 +73,15 @@
 
 ---
 
-## Phase 6: AI Enrichment & Semantic Search
-- [ ] Provider-agnostic AI embedding hook interface (OpenAI, Gemini, Local HuggingFace)
-- [ ] Vector attribute storage in `ake_entity.ai_attributes`
-- [ ] Semantic vector similarity search extension
-- [ ] Automated LLM-based lore summarization and cross-reference discovery
+## Phase 6: AI Enrichment & Semantic Search (Completed in v1.0.0-alpha6)
+- [x] Provider-agnostic AI embedding hook interface (`src/AI/Contracts/EmbeddingProviderInterface.php`)
+- [x] 100% Free Local Subword TF-IDF embedding driver (`src/AI/Drivers/LocalTfIdfEmbeddingDriver.php`)
+- [x] Optional self-hosted Local Ollama driver (`src/AI/Drivers/LocalOllamaEmbeddingDriver.php`)
+- [x] Dense vector attribute storage inside `ake_entity.ai_attributes`
+- [x] Pure mathematical Cosine Similarity search engine (`src/AI/VectorSearchEngine.php`)
+- [x] Zero-cost Knowledge Graph Algorithmic Narrative & Astrological Report Engine (`src/AI/GraphNarrativeEngine.php`)
+- [x] Streaming batch vector indexer with telemetry (`src/AI/SemanticIndexer.php`)
+- [x] REST API v1 AI endpoints (`/ai/semantic-search`, `/ai/narrative/{id}`, `/ai/index`)
+- [x] WordPress Admin AI Hub view with semantic tester and live narrative synthesizer (`admin/views/ai.php`)
+- [x] Headless CLI AI commands (`bin/ake ai:*`)
+- [x] SDK client methods for AI operations across PHP, Python, and TypeScript

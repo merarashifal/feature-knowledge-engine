@@ -679,5 +679,166 @@
 			$('.ake-tab-pane').hide();
 			$('#' + tabId).fadeIn(150);
 		});
+
+		// 12. AI Semantic Vector Search
+		$('#ake-semantic-search-form').on('submit', function (e) {
+			e.preventDefault();
+
+			var $btn = $('#ake-run-semantic-search-btn');
+			var query = $('#ai_search_query').val();
+			var type = $('#ai_search_type').val();
+			var limit = $('#ai_search_limit').val();
+
+			$btn.prop('disabled', true).html('<span class="dashicons dashicons-update spin"></span> Searching Vectors...');
+
+			$.ajax({
+				url: akeAdmin.ajax_url,
+				type: 'POST',
+				dataType: 'json',
+				data: {
+					action: 'ake_semantic_search',
+					nonce: akeAdmin.nonce,
+					query: query,
+					type: type,
+					limit: limit
+				},
+				success: function (res) {
+					$btn.prop('disabled', false).html('<span class="dashicons dashicons-search"></span> Run Semantic Search');
+
+					if (res.success) {
+						var list = res.data.results;
+						var $box = $('#ake-search-results-box');
+						var $heading = $('#ake-search-results-heading');
+						var $container = $('#ake-search-results-list');
+
+						$heading.text('Semantic Matches (' + list.length + ' found):');
+						$container.empty();
+
+						if (list.length === 0) {
+							$container.html('<div style="color:#94a3b8; font-style:italic;">No close semantic matches found. Try indexing entities or adjusting your query.</div>');
+						} else {
+							$.each(list, function (i, item) {
+								var card = '<div style="background:#0f172a; padding:12px; border-radius:6px; border:1px solid #334155;">' +
+									'<div style="display:flex; justify-content:space-between; align-items:center;">' +
+										'<div><strong>' + item.name + '</strong> <span class="ake-pill ake-pill-info" style="font-size:11px;">' + item.entity_type.toUpperCase() + '</span></div>' +
+										'<div><span class="ake-pill ake-pill-success" style="font-size:11px;">Score: ' + (item.score * 100).toFixed(1) + '%</span></div>' +
+									'</div>' +
+									(item.description ? '<div style="color:#94a3b8; font-size:12px; margin-top:6px;">' + item.description.substring(0, 160) + '...</div>' : '') +
+									'<div style="margin-top:8px;">' +
+										'<a href="#" class="ake-quick-narrative-link" data-id="' + item.id + '" style="font-size:12px; color:#38bdf8; text-decoration:none;">' +
+											'⚡ Synthesize Narrative Report &raquo;' +
+										'</a>' +
+									'</div>' +
+								'</div>';
+								$container.append(card);
+							});
+						}
+
+						$box.slideDown(200);
+					} else {
+						alert('Search error: ' + (res.data.message || 'Failed'));
+					}
+				},
+				error: function () {
+					$btn.prop('disabled', false).html('<span class="dashicons dashicons-search"></span> Run Semantic Search');
+					alert('Network error executing semantic search.');
+				}
+			});
+		});
+
+		// Quick link to synthesize narrative from search result
+		$(document).on('click', '.ake-quick-narrative-link', function (e) {
+			e.preventDefault();
+			var entityId = $(this).data('id');
+			$('#narrative_entity_id').val(entityId);
+			$('#ake-narrative-form').trigger('submit');
+			$('html, body').animate({
+				scrollTop: $('#ake-narrative-form').offset().top - 80
+			}, 300);
+		});
+
+		// 13. AI Knowledge Graph Narrative Generator
+		$('#ake-narrative-form').on('submit', function (e) {
+			e.preventDefault();
+
+			var $btn = $('#ake-generate-narrative-btn');
+			var entityId = $('#narrative_entity_id').val();
+			var style = $('input[name="narrative_style"]:checked').val();
+
+			$btn.prop('disabled', true).html('<span class="dashicons dashicons-update spin"></span> Traversing Graph & Synthesizing...');
+
+			$.ajax({
+				url: akeAdmin.ajax_url,
+				type: 'POST',
+				dataType: 'json',
+				data: {
+					action: 'ake_generate_ai_narrative',
+					nonce: akeAdmin.nonce,
+					entity_id: entityId,
+					style: style
+				},
+				success: function (res) {
+					$btn.prop('disabled', false).html('<span class="dashicons dashicons-media-text"></span> Synthesize Narrative Report');
+
+					if (res.success) {
+						var d = res.data;
+						$('#ake-narrative-title').text(d.title);
+						$('#ake-narrative-text').text(d.narrative_summary);
+						$('#ake-narrative-stats').html('<strong>Connected Knowledge Graph:</strong> ' + d.connected_network.total_nodes + ' related nodes, ' + d.connected_network.total_edges + ' directed edges traversed.');
+						$('#ake-narrative-output-box').slideDown(200);
+					} else {
+						alert('Narrative synthesis failed: ' + (res.data.message || 'Entity not found'));
+					}
+				},
+				error: function () {
+					$btn.prop('disabled', false).html('<span class="dashicons dashicons-media-text"></span> Synthesize Narrative Report');
+					alert('Network error synthesizing narrative report.');
+				}
+			});
+		});
+
+		// 14. AI Batch Vector Indexing Runner
+		$('#ake-run-ai-index-btn').on('click', function () {
+			var $btn = $(this);
+			var reindexAll = $('#ake-ai-reindex-all').is(':checked') ? 1 : 0;
+
+			$btn.prop('disabled', true).html('<span class="dashicons dashicons-update spin"></span> Vectorizing...');
+			$('#ake-ai-index-progress-wrap').slideDown(150);
+			$('#ake-ai-index-bar').css('width', '50%');
+			$('#ake-ai-index-status').text('Computing subword TF-IDF embeddings in streaming chunks...');
+
+			$.ajax({
+				url: akeAdmin.ajax_url,
+				type: 'POST',
+				dataType: 'json',
+				data: {
+					action: 'ake_run_ai_indexing',
+					nonce: akeAdmin.nonce,
+					chunk_size: 200,
+					reindex_all: reindexAll
+				},
+				success: function (res) {
+					$btn.prop('disabled', false).html('<span class="dashicons dashicons-update"></span> Index Entities (Zero Cost)');
+					$('#ake-ai-index-bar').css('width', '100%');
+
+					if (res.success) {
+						$('#ake-ai-index-status').html('<span style="color:#4ade80;">✓ ' + res.data.message + '</span>');
+						// Refresh coverage counters
+						var currentIndexed = parseInt($('#stat-indexed-entities').text().replace(/,/g, ''), 10) || 0;
+						var total = parseInt($('#stat-total-entities').text().replace(/,/g, ''), 10) || 1;
+						var newlyIndexed = res.data.stats.indexed;
+						var updatedTotal = Math.min(total, currentIndexed + newlyIndexed);
+						$('#stat-indexed-entities').text(updatedTotal.toLocaleString());
+						$('#stat-coverage-pct').text(((updatedTotal / total) * 100).toFixed(1) + '%');
+					} else {
+						$('#ake-ai-index-status').html('<span style="color:#ef4444;">Error: ' + (res.data.message || 'Failed') + '</span>');
+					}
+				},
+				error: function () {
+					$btn.prop('disabled', false).html('<span class="dashicons dashicons-update"></span> Index Entities (Zero Cost)');
+					$('#ake-ai-index-status').html('<span style="color:#ef4444;">Network error during indexing.</span>');
+				}
+			});
+		});
 	});
 })(jQuery);

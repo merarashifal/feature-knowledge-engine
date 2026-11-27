@@ -280,6 +280,57 @@ class AkeClient {
 	}
 
 	/**
+	 * Natural language semantic vector search across entities and sacred lore.
+	 *
+	 * @param string      $query     Search query.
+	 * @param string|null $type      Optional entity type filter.
+	 * @param int         $limit     Max results.
+	 * @param float       $min_score Minimum cosine similarity threshold.
+	 * @return array<string, mixed>
+	 */
+	public function semanticSearch( string $query, ?string $type = null, int $limit = 10, float $min_score = 0.05 ): array {
+		$payload = array(
+			'query'     => $query,
+			'limit'     => $limit,
+			'min_score' => $min_score,
+		);
+		if ( ! empty( $type ) ) {
+			$payload['type'] = $type;
+		}
+
+		return $this->post( '/wp-json/ake/v1/ai/semantic-search', $payload );
+	}
+
+	/**
+	 * Synthesize an automated Knowledge Graph AI narrative / report.
+	 *
+	 * @param string|int $entity_id Target entity ID or slug.
+	 * @param string     $style     Style: 'astrological', 'pilgrimage', or 'cultural'.
+	 * @param int        $depth     Graph traversal depth.
+	 * @return array<string, mixed>
+	 */
+	public function getNarrative( string|int $entity_id, string $style = 'astrological', int $depth = 1 ): array {
+		return $this->get( '/wp-json/ake/v1/ai/narrative/' . urlencode( (string) $entity_id ), array(
+			'style' => $style,
+			'depth' => $depth,
+		) );
+	}
+
+	/**
+	 * Trigger batch vector indexing on server.
+	 *
+	 * @param int  $chunk_size  Chunk size.
+	 * @param bool $reindex_all Whether to force re-indexing.
+	 * @return array<string, mixed>
+	 */
+	public function triggerAiIndex( int $chunk_size = 200, bool $reindex_all = false ): array {
+		return $this->post( '/wp-json/ake/v1/ai/index', array(
+			'chunk_size'  => $chunk_size,
+			'reindex_all' => $reindex_all,
+		) );
+	}
+
+	/**
 	 * Execute HTTP GET request.
 	 *
 	 * @param string               $endpoint URI endpoint.
