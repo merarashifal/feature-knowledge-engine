@@ -233,24 +233,78 @@ class HierarchyManager {
 		// Calculate Local Mean Time (LMT) offset in minutes from UTC (4 minutes per degree of longitude)
 		$lmt_offset_minutes = round( $lng * 4.0, 2 );
 
+		// Compute precise timezone numeric offset and formatted GMT offset
+		$tz_identifier = (string) ( $place['timezone'] ?: 'Asia/Kolkata' );
+		$tz_offset_seconds = 19800; // default IST (+05:30)
+		$tz_offset_string  = '+05:30';
+		try {
+			$tz = new \DateTimeZone( $tz_identifier );
+			$now = new \DateTime( 'now', $tz );
+			$tz_offset_seconds = $tz->getOffset( $now );
+			$hours = intdiv( $tz_offset_seconds, 3600 );
+			$mins  = abs( intdiv( $tz_offset_seconds % 3600, 60 ) );
+			$tz_offset_string = sprintf( '%+03d:%02d', $hours, $mins );
+		} catch ( \Throwable $e ) {
+			// fallback to standard
+		}
+
+		// Retrieve all connected Knowledge Graph entities for this place (temples, deities, saints, ghats, rivers)
+		$entities = array();
+		$t_entity = $this->db->get_table( 'entity' );
+		if ( $this->db->table_exists( $t_entity ) ) {
+			$entity_rows = $this->db->get_results(
+				"SELECT id, uuid, entity_type, name, slug, description, metadata, ai_attributes 
+				 FROM `{$t_entity}` 
+				 WHERE place_id = " . (int) $place['id'] . " AND status = 'published'
+				 ORDER BY id ASC LIMIT 50"
+			);
+
+			if ( ! empty( $entity_rows ) ) {
+				foreach ( $entity_rows as $er ) {
+					$type = (string) $er['entity_type'];
+					if ( ! isset( $entities[ $type ] ) ) {
+						$entities[ $type ] = array();
+					}
+					$meta = ! empty( $er['metadata'] ) ? json_decode( (string) $er['metadata'], true ) : null;
+					$ai   = ! empty( $er['ai_attributes'] ) ? json_decode( (string) $er['ai_attributes'], true ) : null;
+
+					$entities[ $type ][] = array(
+						'id'            => (int) $er['id'],
+						'uuid'          => (string) $er['uuid'],
+						'name'          => (string) $er['name'],
+						'slug'          => (string) $er['slug'],
+						'description'   => (string) ( $er['description'] ?? '' ),
+						'metadata'      => $meta,
+						'ai_attributes' => $ai,
+					);
+				}
+			}
+		}
+
 		return array(
 			'id'                 => (int) $place['id'],
 			'uuid'               => (string) $place['uuid'],
 			'name'               => (string) $place['name'],
-			'ascii_name'         => (string) $place['ascii_name'],
+			'ascii_name'         => (string) $place['asciiname'],
 			'place_type'         => (string) $place['place_type'],
 			'coordinates'        => array(
 				'latitude'  => $lat,
 				'longitude' => $lng,
 			),
-			'timezone'           => (string) ( $place['timezone'] ?: 'Asia/Kolkata' ),
+			'timezone'           => array(
+				'identifier'     => $tz_identifier,
+				'offset_seconds' => $tz_offset_seconds,
+				'offset_hours'   => round( $tz_offset_seconds / 3600.0, 2 ),
+				'gmt_offset'     => $tz_offset_string,
+			),
 			'elevation_meters'   => null !== $place['elevation'] ? (int) $place['elevation'] : 0,
 			'population'         => (int) $place['population'],
 			'astrological_basis' => array(
 				'longitude_deg'      => $lng,
 				'latitude_deg'       => $lat,
-				'lmt_offset_minutes' => $lmt_offset_minutes,
 				'standard_meridian'  => 82.5, // Indian Standard Time central meridian
+				'lmt_offset_minutes' => $lmt_offset_minutes,
+				'lmt_offset_string'  => sprintf( '%+03d:%02d:%02d', intdiv( (int) round( $lmt_offset_minutes * 60 ), 3600 ), abs( intdiv( (int) round( $lmt_offset_minutes * 60 ) % 3600, 60 ) ), abs( (int) round( $lmt_offset_minutes * 60 ) % 60 ) ),
 			),
 			'hierarchy'          => array(
 				'country'  => (string) ( $place['country_name'] ?? 'India' ),
@@ -259,6 +313,8 @@ class HierarchyManager {
 				'district' => (string) ( $place['district_name'] ?? '' ),
 			),
 			'vernacular_aliases' => $aliases,
+			'knowledge_graph'    => $entities,
 		);
 	}
 }
+
