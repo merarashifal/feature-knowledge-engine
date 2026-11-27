@@ -168,7 +168,7 @@ class HierarchyManager {
 				LEFT JOIN `{$t_country}` c ON p.country_id = c.id
 				LEFT JOIN `{$t_state}` s ON p.state_id = s.id
 				LEFT JOIN `{$t_district}` d ON p.district_id = d.id
-				WHERE (p.name = '{$escaped}' OR p.ascii_name = '{$escaped}' OR p.slug = '{$escaped}')
+				WHERE (p.name = '{$escaped}' OR p.asciiname = '{$escaped}')
 				{$country_filter}
 				ORDER BY p.population DESC, p.id ASC
 				LIMIT 1";
@@ -197,7 +197,7 @@ class HierarchyManager {
 						 LEFT JOIN `{$t_country}` c ON p.country_id = c.id
 						 LEFT JOIN `{$t_state}` s ON p.state_id = s.id
 						 LEFT JOIN `{$t_district}` d ON p.district_id = d.id
-						 WHERE (p.name LIKE '{$escaped}%' OR p.ascii_name LIKE '{$escaped}%')
+						 WHERE (p.name LIKE '{$escaped}%' OR p.asciiname LIKE '{$escaped}%')
 						 {$country_filter}
 						 ORDER BY p.population DESC, p.id ASC
 						 LIMIT 1";
