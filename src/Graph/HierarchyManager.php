@@ -249,15 +249,42 @@ class HierarchyManager {
 		}
 
 		// Retrieve all connected Knowledge Graph entities for this place (temples, deities, saints, ghats, rivers)
+		// Mandatory rule: Fetch both directly attached entities AND nearby landmark touchpoints within 30 KM radius
 		$entities = array();
 		$t_entity = $this->db->get_table( 'entity' );
+		$t_place_tbl = $this->db->get_table( 'place' );
 		if ( $this->db->table_exists( $t_entity ) ) {
-			$entity_rows = $this->db->get_results(
-				"SELECT id, uuid, entity_type, name, slug, description, metadata, ai_attributes 
-				 FROM `{$t_entity}` 
-				 WHERE place_id = " . (int) $place['id'] . " AND status = 'published'
-				 ORDER BY id ASC LIMIT 50"
-			);
+			// Radial bounding box for 30 KM (approx 1 deg lat = 111km)
+			$radius_km = 30.0;
+			$lat_delta = $radius_km / 111.0;
+			$lng_delta = $radius_km / ( 111.0 * max( cos( deg2rad( $lat ) ), 0.01 ) );
+			$min_lat   = $lat - $lat_delta;
+			$max_lat   = $lat + $lat_delta;
+			$min_lng   = $lng - $lng_delta;
+			$max_lng   = $lng + $lng_delta;
+
+			$sql_entities = "SELECT e.id, e.uuid, e.entity_type, e.name, e.slug, e.description, e.metadata, e.ai_attributes,
+			                        p.name as place_name, p.latitude, p.longitude,
+			                        CASE 
+			                            WHEN p.latitude IS NOT NULL AND p.longitude IS NOT NULL 
+			                            THEN ROUND( 6371 * acos( LEAST(1.0, cos( radians({$lat}) ) * cos( radians( p.latitude ) ) * cos( radians( p.longitude ) - radians({$lng}) ) + sin( radians({$lat}) ) * sin( radians( p.latitude ) ) ) ), 2 )
+			                            ELSE 0.00
+			                        END AS distance_km
+			                 FROM `{$t_entity}` e
+			                 LEFT JOIN `{$t_place_tbl}` p ON e.place_id = p.id
+			                 WHERE e.status = 'published'
+			                   AND (
+			                        e.place_id = " . (int) $place['id'] . "
+			                        OR (
+			                            p.latitude BETWEEN {$min_lat} AND {$max_lat}
+			                            AND p.longitude BETWEEN {$min_lng} AND {$max_lng}
+			                            AND ( 6371 * acos( LEAST(1.0, cos( radians({$lat}) ) * cos( radians( p.latitude ) ) * cos( radians( p.longitude ) - radians({$lng}) ) + sin( radians({$lat}) ) * sin( radians( p.latitude ) ) ) ) ) <= {$radius_km}
+			                        )
+			                   )
+			                 ORDER BY distance_km ASC, e.id ASC
+			                 LIMIT 100";
+
+			$entity_rows = $this->db->get_results( $sql_entities );
 
 			if ( ! empty( $entity_rows ) ) {
 				foreach ( $entity_rows as $er ) {
@@ -273,6 +300,7 @@ class HierarchyManager {
 						'uuid'          => (string) $er['uuid'],
 						'name'          => (string) $er['name'],
 						'slug'          => (string) $er['slug'],
+						'distance_km'   => (float) ( $er['distance_km'] ?? 0.0 ),
 						'description'   => (string) ( $er['description'] ?? '' ),
 						'metadata'      => $meta,
 						'ai_attributes' => $ai,

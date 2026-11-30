@@ -44,12 +44,12 @@ class GraphSearch {
 	 *
 	 * @param float       $latitude    Center latitude.
 	 * @param float       $longitude   Center longitude.
-	 * @param float       $radius_km   Search radius in kilometers. Default 50.0.
+	 * @param float       $radius_km   Search radius in kilometers. Default 30.0.
 	 * @param string|null $entity_type Optional filter (e.g. 'temple', 'river', 'ghat').
-	 * @param int         $limit       Max records. Default 20.
+	 * @param int         $limit       Max records. Default 30.
 	 * @return array<int, array<string, mixed>>
 	 */
-	public function find_near( float $latitude, float $longitude, float $radius_km = 50.0, ?string $entity_type = null, int $limit = 20 ): array {
+	public function find_near( float $latitude, float $longitude, float $radius_km = 30.0, ?string $entity_type = null, int $limit = 30 ): array {
 		$t_ent   = $this->db->get_table( 'entity' );
 		$t_place = $this->db->get_table( 'place' );
 

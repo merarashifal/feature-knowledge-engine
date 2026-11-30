@@ -369,6 +369,11 @@ class GeoNamesImporter {
 					continue;
 				}
 
+				// Mandatory Global Filter: Discard commercial noise (shops, private offices, hotels)
+				if ( FeatureCodeMapper::is_blacklisted( $feature_class, $feature_code ) ) {
+					continue;
+				}
+
 				$place_type = FeatureCodeMapper::resolve_place_type( $feature_class, $feature_code );
 				$place_uuid = Utils::generate_uuid4();
 

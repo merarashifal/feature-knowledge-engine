@@ -216,7 +216,7 @@ class REST {
 			)
 		);
 
-		// Spatial Proximity Entity Search
+		// Spatial Proximity Entity Search (Default 30 KM radius)
 		register_rest_route(
 			self::NAMESPACE,
 			'/graph/search',
@@ -227,9 +227,9 @@ class REST {
 				'args'                => array(
 					'lat'       => array( 'type' => 'number', 'required' => true ),
 					'lng'       => array( 'type' => 'number', 'required' => true ),
-					'radius_km' => array( 'type' => 'number', 'default' => 50.0 ),
+					'radius_km' => array( 'type' => 'number', 'default' => 30.0 ),
 					'type'      => array( 'type' => 'string' ),
-					'limit'     => array( 'type' => 'integer', 'default' => 20 ),
+					'limit'     => array( 'type' => 'integer', 'default' => 50 ),
 				),
 			)
 		);

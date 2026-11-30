@@ -52,6 +52,10 @@ class FeatureCodeMapper {
 		'PGDA'  => 'pagoda',
 		'HSTS'  => 'historical_site',
 		'MNMT'  => 'monument',
+		'FT'    => 'fort',
+		'PAL'   => 'palace',
+		'GATE'  => 'historical_gate',
+		'ARCH'  => 'historical_arch',
 		'RUIN'  => 'ancient_ruins',
 		'OBS'   => 'observatory',
 		'GHAT'  => 'sacred_ghat',
@@ -77,6 +81,31 @@ class FeatureCodeMapper {
 	);
 
 	/**
+	 * Explicit blacklist of commercial, private, and noise feature codes.
+	 *
+	 * Drops shops, offices, private businesses, hotels, guest houses, and commercial buildings.
+	 *
+	 * @var array<string, bool>
+	 */
+	private static array $commercial_blacklist = array(
+		'BLDG'  => true, // Generic building / office (e.g. PointerSoft)
+		'HTL'   => true, // Hotel / lodging (e.g. Hotel Tara Palace)
+		'REST'  => true, // Restaurant / food
+		'SHOP'  => true, // Sweet shops, stores (e.g. Bikaner Sweet Shop)
+		'STOR'  => true, // Store / commercial retailer
+		'ML'    => true, // Mill / factory
+		'FCT'   => true, // Factory / industrial
+		'GAS'   => true, // Petrol pump / gas station
+		'CMTY'  => true, // Cemetery (unless historic monument)
+		'HSP'   => true, // Hospital / clinic
+		'PO'    => true, // Post office
+		'POL'   => true, // Police station
+		'BNK'   => true, // Bank branch
+		'PRK'   => true, // Parking lot
+		'STN'   => true, // Generic train / metro station
+	);
+
+	/**
 	 * Map of Feature Codes that auto-project into ake_entity.
 	 *
 	 * Value specifies the target entity_type in the Knowledge Graph.
@@ -89,7 +118,10 @@ class FeatureCodeMapper {
 		'SHRN'  => 'pilgrimage',
 		'PGDA'  => 'temple',
 		'HSTS'  => 'historical_place',
-		'MNMT'  => 'historical_place',
+		'MNMT'  => 'monument',
+		'FT'    => 'historical_place',
+		'PAL'   => 'historical_place',
+		'GATE'  => 'monument',
 		'OBS'   => 'observatory',
 		'GHAT'  => 'ghat',
 		'STM'   => 'river',
@@ -101,6 +133,39 @@ class FeatureCodeMapper {
 		'HLL'   => 'mountain',
 		'CAVE'  => 'pilgrimage',
 	);
+
+	/**
+	 * Check if a feature code belongs to commercial / private noise that should be ignored.
+	 *
+	 * @param string $feature_class E.g. 'S'.
+	 * @param string $feature_code  E.g. 'BLDG', 'HTL', 'SHOP'.
+	 * @return bool True if blacklisted commercial establishment.
+	 */
+	public static function is_blacklisted( string $feature_class, string $feature_code ): bool {
+		$code = strtoupper( trim( $feature_code ) );
+		if ( isset( self::$commercial_blacklist[ $code ] ) ) {
+			return true;
+		}
+
+		// If it's a generic structure ('S') but NOT a recognized temple/monument/historic site, reject
+		if ( 'S' === strtoupper( trim( $feature_class ) ) && ! isset( self::$entity_projection_map[ $code ] ) ) {
+			return true;
+		}
+
+		return false;
+	}
+
+	/**
+	 * Determine if an entity is a genuine cultural, spiritual, or historical landmark touchpoint.
+	 *
+	 * @param string $feature_class Feature class.
+	 * @param string $feature_code  Feature code.
+	 * @return bool True if valid touchpoint.
+	 */
+	public static function is_landmark_touchpoint( string $feature_class, string $feature_code ): bool {
+		$code = strtoupper( trim( $feature_code ) );
+		return isset( self::$entity_projection_map[ $code ] );
+	}
 
 	/**
 	 * Resolve human-readable place_type from GeoNames feature class and code.
