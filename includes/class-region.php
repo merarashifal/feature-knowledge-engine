@@ -128,14 +128,16 @@ class Region {
 
 	/**
 	 * Radial geospatial distance search using Haversine formula on indexed coordinates.
+	 * Filters out commercial noise (shops, private offices, hotels) and limits structures
+	 * to genuine landmark touchpoints.
 	 *
 	 * @param float $latitude  Center latitude.
 	 * @param float $longitude Center longitude.
-	 * @param float $radius_km Search radius in kilometers. Default 25.0.
+	 * @param float $radius_km Search radius in kilometers. Default 30.0.
 	 * @param int   $limit     Maximum places. Default 20.
 	 * @return array<int, object>
 	 */
-	public function find_places_near( float $latitude, float $longitude, float $radius_km = 25.0, int $limit = 20 ): array {
+	public function find_places_near( float $latitude, float $longitude, float $radius_km = 30.0, int $limit = 20 ): array {
 		global $wpdb;
 		$table = $this->db->get_table( 'place' );
 
@@ -148,25 +150,37 @@ class Region {
 		$min_lng = $longitude - $lng_delta;
 		$max_lng = $longitude + $lng_delta;
 
+		// Exclude raw private buildings and generic commercial structures unless they are temples, monuments, or landmarks
+		$excluded_types = array( 'structure', 'hotel', 'shop', 'commercial', 'office' );
+		$binds = array_merge(
+			array(
+				$latitude,
+				$longitude,
+				$latitude,
+				$min_lat,
+				$max_lat,
+				$min_lng,
+				$max_lng,
+			),
+			$excluded_types,
+			array(
+				$radius_km,
+				$limit,
+			)
+		);
+
 		$query = $wpdb->prepare(
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 			"SELECT id, uuid, name, place_type, latitude, longitude,
-			 ( 6371 * acos( cos( radians(%f) ) * cos( radians( latitude ) ) * cos( radians( longitude ) - radians(%f) ) + sin( radians(%f) ) * sin( radians( latitude ) ) ) ) AS distance_km
+			 ( 6371 * acos( LEAST(1.0, cos( radians(%f) ) * cos( radians( latitude ) ) * cos( radians( longitude ) - radians(%f) ) + sin( radians(%f) ) * sin( radians( latitude ) ) ) ) ) AS distance_km
 			 FROM {$table}
 			 WHERE latitude BETWEEN %f AND %f
 			   AND longitude BETWEEN %f AND %f
+			   AND place_type NOT IN ({$placeholders})
 			 HAVING distance_km <= %f
 			 ORDER BY distance_km ASC
 			 LIMIT %d",
-			$latitude,
-			$longitude,
-			$latitude,
-			$min_lat,
-			$max_lat,
-			$min_lng,
-			$max_lng,
-			$radius_km,
-			$limit
+			...$binds
 		);
 
 		return $wpdb->get_results( $query ) ?? array();
