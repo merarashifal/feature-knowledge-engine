@@ -1,0 +1,12 @@
+[project]
+name = "antarman-knowledge-engine-api"
+version = "2.0.0-alpha1"
+description = "Standalone high-throughput FastAPI Geospatial & Cultural Knowledge Graph API for Antarman Ecosystem"
+requires-python = ">=3.11"
+readme = "README.md"
+license = { text = "GPL-2.0-or-later" }
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+pythonpath = ["."]

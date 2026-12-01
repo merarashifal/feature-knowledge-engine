@@ -29,3 +29,14 @@ desktop.ini
 *.log
 /tests/tmp/
 /tmp/
+
+# Python / FastAPI
+.venv/
+**/__pycache__/
+**/.pytest_cache/
+*.pyc
+*.db
+.env
+ake-fastapi/.env
+ake-fastapi/storage/
+

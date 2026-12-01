@@ -1,0 +1,40 @@
+services:
+  postgres:
+    image: postgis/postgis:16-3.4
+    container_name: ake_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: antarman_ake
+      POSTGRES_USER: ake_user
+      POSTGRES_PASSWORD: ake_strong_password_change_me
+    volumes:
+      - ake_pgdata:/var/lib/postgresql/data
+      - ./sql/001_init_postgres.sql:/docker-entrypoint-initdb.d/001_init_postgres.sql:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ake_user -d antarman_ake"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    container_name: ake_fastapi
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      AKE_DATABASE_URL: postgresql+asyncpg://ake_user:ake_strong_password_change_me@postgres:5432/antarman_ake
+      AKE_SYNC_DATABASE_URL: postgresql+psycopg://ake_user:ake_strong_password_change_me@postgres:5432/antarman_ake
+      AKE_REQUIRE_API_KEY: "false"
+      AKE_ADMIN_MASTER_KEY: "ake_master_change_this_secret_immediately"
+      AKE_STORAGE_DIR: /app/storage
+    volumes:
+      - ./storage:/app/storage
+    ports:
+      - "8000:8000"
+
+volumes:
+  ake_pgdata:

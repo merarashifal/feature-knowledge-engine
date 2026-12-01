@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Place Explorer · Antarman Knowledge Engine v2</title>
+  <style>
+    :root {
+      --bg: #0d1117; --card: #161b22; --border: #30363d;
+      --accent: #58a6ff; --accent2: #3fb950; --warn: #f78166;
+      --text: #c9d1d9; --muted: #8b949e; --pill-bg: #1f2937;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100vh; }
+    header { background: var(--card); border-bottom: 1px solid var(--border); padding: 16px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+    header h1 { font-size: 1.25rem; color: var(--accent); }
+    .badge { font-size: 0.72rem; background: #1a2a1a; border: 1px solid var(--accent2); color: var(--accent2); padding: 3px 10px; border-radius: 20px; text-decoration: none; }
+    .container { max-width: 1320px; margin: 0 auto; padding: 24px 16px; }
+    .search-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px 24px; margin-bottom: 20px; }
+    .search-row { display: flex; gap: 10px; flex-wrap: wrap; }
+    .search-row input, .search-row select { background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 10px 14px; border-radius: 8px; font-size: 0.95rem; outline: none; }
+    .search-row input[type=text] { flex: 1; min-width: 220px; }
+    .search-row button { background: var(--accent); color: #0d1117; border: none; padding: 10px 22px; border-radius: 8px; cursor: pointer; font-weight: 700; }
+    .pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .pill { background: var(--pill-bg); border: 1px solid var(--border); color: var(--accent); padding: 5px 12px; border-radius: 20px; cursor: pointer; font-size: 0.8rem; }
+    .pill:hover { background: #2a3a4a; }
+    .status { padding: 10px 16px; border-radius: 8px; font-size: 0.88rem; margin-bottom: 16px; }
+    .status.ok { background: #0d2a1a; border: 1px solid var(--accent2); color: var(--accent2); }
+    .status.error { background: #2a0d0d; border: 1px solid var(--warn); color: var(--warn); }
+    .layout { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 20px; }
+    .card h2 { font-size: 1rem; color: var(--muted); margin-bottom: 14px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+    .kv-grid { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; font-size: 0.9rem; }
+    .kv-label { color: var(--muted); }
+    .type-badge { display: inline-block; font-size: 0.72rem; padding: 2px 8px; border-radius: 10px; border: 1px solid #304060; background: #1a2030; color: #8ab4f8; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    th { text-align: left; color: var(--muted); padding: 8px 10px; border-bottom: 1px solid var(--border); font-size: 0.75rem; text-transform: uppercase; }
+    td { padding: 8px 10px; border-bottom: 1px solid #1e242c; }
+    tr.clickable { cursor: pointer; }
+    tr.clickable:hover { background: #1f2937; }
+    pre { background: #0b0f14; border: 1px solid var(--border); border-radius: 8px; padding: 14px; overflow-x: auto; max-height: 420px; font-size: 0.78rem; color: #a5d6ff; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <div style="display:flex;align-items:center;gap:12px;">
+      <h1>Antarman Knowledge Engine · Place Explorer v2</h1>
+      <span class="badge">FastAPI + PostgreSQL 16 + PostGIS · $0.00 Cost</span>
+    </div>
+    <div style="display:flex;gap:10px;">
+      <a class="badge" href="/docs" target="_blank">OpenAPI Swagger Docs</a>
+      <a class="badge" href="/v1/health" target="_blank">Health</a>
+    </div>
+  </header>
+
+  <div class="container">
+    <div class="search-card">
+      <form id="search-form" class="search-row">
+        <input type="text" id="city-input" placeholder="Search City, Zila, Taluka, or Hindi alias (e.g. Varanasi, काशी, Delhi, Meerut, Mawana, London)..." value="Delhi" />
+        <select id="country-input">
+          <option value="">All Countries</option>
+          <option value="IN" selected>IN · India</option>
+          <option value="US">US · United States</option>
+          <option value="GB">GB · United Kingdom</option>
+          <option value="AE">AE · UAE</option>
+          <option value="CA">CA · Canada</option>
+          <option value="AU">AU · Australia</option>
+        </select>
+        <button type="submit">Search</button>
+      </form>
+      <div class="pills">
+        <span class="pill" data-city="Delhi" data-country="IN">Delhi, IN</span>
+        <span class="pill" data-city="Varanasi" data-country="IN">Varanasi, IN</span>
+        <span class="pill" data-city="Meerut" data-country="IN">Meerut, IN</span>
+        <span class="pill" data-city="Mawana" data-country="IN">Mawana (Taluka), IN</span>
+        <span class="pill" data-city="Ujjain" data-country="IN">Ujjain, IN</span>
+        <span class="pill" data-city="New York City" data-country="US">New York, US</span>
+        <span class="pill" data-city="London" data-country="GB">London, GB</span>
+        <span class="pill" data-city="Dubai" data-country="AE">Dubai, AE</span>
+      </div>
+    </div>
+
+    <div id="status-box" class="status hidden"></div>
+
+    <div id="results" class="hidden">
+      <div class="layout">
+        <div>
+          <div class="card">
+            <h2 id="detail-title">Primary Place & Astronomical Basis</h2>
+            <div id="detail-kv" class="kv-grid"></div>
+          </div>
+
+          <div class="card">
+            <h2>Nearby Landmark Touchpoints within 30 km (<span id="landmark-count">0</span>)</h2>
+            <table>
+              <thead>
+                <tr><th>Landmark</th><th>Type</th><th>Distance</th><th>Description</th></tr>
+              </thead>
+              <tbody id="landmark-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div>
+          <div class="card">
+            <h2>Autocomplete Matches (<span id="match-count">0</span>)</h2>
+            <table>
+              <thead>
+                <tr><th>Name</th><th>Type</th><th>State / Zila</th><th>Lat, Lng</th></tr>
+              </thead>
+              <tbody id="matches-body"></tbody>
+            </table>
+          </div>
+
+          <div class="card">
+            <h2>Raw API JSON</h2>
+            <pre id="raw-json"></pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+const API_BASE = '/v1';
+const form = document.getElementById('search-form');
+const cityInput = document.getElementById('city-input');
+const countryInput = document.getElementById('country-input');
+const statusBox = document.getElementById('status-box');
+const resultsEl = document.getElementById('results');
+const detailTitle = document.getElementById('detail-title');
+const detailKv = document.getElementById('detail-kv');
+const landmarkCount = document.getElementById('landmark-count');
+const landmarkBody = document.getElementById('landmark-body');
+const matchCount = document.getElementById('match-count');
+const matchesBody = document.getElementById('matches-body');
+const rawJson = document.getElementById('raw-json');
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+function setStatus(type, msg) {
+  statusBox.className = `status ${type}`;
+  statusBox.textContent = msg;
+  statusBox.classList.remove('hidden');
+}
+
+function addKv(label, value) {
+  const k = document.createElement('div');
+  k.className = 'kv-label';
+  k.textContent = label;
+  const v = document.createElement('div');
+  v.innerHTML = value;
+  detailKv.appendChild(k);
+  detailKv.appendChild(v);
+}
+
+async function runSearch(city, country) {
+  try {
+    const pParams = new URLSearchParams({ search: city, per_page: '20' });
+    const lParams = new URLSearchParams({ query: city, radius_km: '30' });
+    if (country) {
+      pParams.set('country', country);
+      lParams.set('country', country);
+    }
+
+    const [placesResp, lookupResp] = await Promise.all([
+      fetch(`${API_BASE}/places?${pParams.toString()}`),
+      fetch(`${API_BASE}/places/lookup?${lParams.toString()}`)
+    ]);
+
+    const placesData = placesResp.ok ? await placesResp.json() : { data: [] };
+    const lookupData = lookupResp.ok ? await lookupResp.json() : null;
+
+    if (!lookupData && (!placesData.data || placesData.data.length === 0)) {
+      resultsEl.classList.add('hidden');
+      setStatus('error', `Location "${city}" not found.`);
+      return;
+    }
+
+    const d = lookupData ? lookupData.data : placesData.data[0];
+    const lat = d.coordinates ? d.coordinates.latitude : d.latitude;
+    const lng = d.coordinates ? d.coordinates.longitude : d.longitude;
+
+    detailTitle.textContent = `${d.name} (${d.hierarchy?.iso2 || d.country_iso2 || ''})`;
+    detailKv.innerHTML = '';
+    addKv('Country', esc(d.hierarchy?.country || d.country_name || '—'));
+    addKv('State', esc(d.hierarchy?.state || d.state_name || '—'));
+    addKv('Zila / District', esc(d.hierarchy?.district || d.district_name || '—'));
+    addKv('Place Type', `<span class="type-badge">${esc(d.place_type)}</span>`);
+    addKv('Coordinates', `${esc(lat)}, ${esc(lng)}`);
+    if (d.timezone) {
+      addKv('Timezone', `${esc(d.timezone.identifier)} (GMT ${esc(d.timezone.gmt_offset)}, ${esc(d.timezone.offset_seconds)}s)`);
+    }
+    if (d.astrological_basis) {
+      addKv('Standard Meridian', `${esc(d.astrological_basis.standard_meridian)}°`);
+      addKv('LMT Offset', `${esc(d.astrological_basis.lmt_offset_string)} (${esc(d.astrological_basis.lmt_offset_minutes)} min)`);
+    }
+    if (d.vernacular_aliases) {
+      const flat = Object.entries(d.vernacular_aliases).map(([lang, list]) => `${lang}: ${list.join(', ')}`).join(' | ');
+      if (flat) addKv('Aliases', esc(flat));
+    }
+
+    // Fetch 30 KM genuine landmark touchpoints (Temples, Historical Places, Ghats, Monuments, Saints)
+    const graphResp = await fetch(`${API_BASE}/graph/search?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}&radius_km=30&limit=30`);
+    const graphData = graphResp.ok ? await graphResp.json() : { data: [] };
+    const landmarks = graphData.data || [];
+
+    landmarkCount.textContent = landmarks.length;
+    landmarkBody.innerHTML = '';
+    for (const lm of landmarks) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td><strong>${esc(lm.name)}</strong></td><td><span class="type-badge">${esc(lm.entity_type)}</span></td><td>${esc(lm.distance_km)} km</td><td style="color:var(--muted)">${esc((lm.description || '').slice(0, 90))}</td>`;
+      landmarkBody.appendChild(tr);
+    }
+
+    const matches = placesData.data || [];
+    matchCount.textContent = matches.length;
+    matchesBody.innerHTML = '';
+    for (const m of matches) {
+      const tr = document.createElement('tr');
+      tr.className = 'clickable';
+      tr.innerHTML = `<td><strong>${esc(m.name)}</strong></td><td><span class="type-badge">${esc(m.place_type)}</span></td><td>${esc([m.district_name, m.state_name].filter(Boolean).join(', ') || '—')}</td><td>${esc(Number(m.latitude).toFixed(4))}, ${esc(Number(m.longitude).toFixed(4))}</td>`;
+      tr.addEventListener('click', () => {
+        cityInput.value = m.name;
+        runSearch(m.name, m.country_iso2 || countryInput.value);
+      });
+      matchesBody.appendChild(tr);
+    }
+
+    rawJson.textContent = JSON.stringify({ lookup: lookupData, landmarks_30km: graphData }, null, 2);
+    resultsEl.classList.remove('hidden');
+    setStatus('ok', `Loaded "${d.name}" with ${landmarks.length} landmark touchpoint(s) within 30 km.`);
+  } catch (err) {
+    setStatus('error', `Error: ${err.message}`);
+  }
+}
+
+form.addEventListener('submit', e => {
+  e.preventDefault();
+  if (cityInput.value.trim()) runSearch(cityInput.value.trim(), countryInput.value);
+});
+
+document.querySelectorAll('.pill').forEach(pill => {
+  pill.addEventListener('click', () => {
+    cityInput.value = pill.dataset.city;
+    countryInput.value = pill.dataset.country;
+    runSearch(pill.dataset.city, pill.dataset.country);
+  });
+});
+
+runSearch('Delhi', 'IN');
+</script>
+</body>
+</html>
