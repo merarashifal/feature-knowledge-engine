@@ -83,16 +83,27 @@ def _iter_tsv_lines(path: Path) -> Iterable[List[str]]:
 async def _upsert_rows(db: AsyncSession, model: Any, rows: List[Dict[str, Any]], conflict_cols: List[str], update_cols: List[str]) -> None:
     if not rows:
         return
+    # Deduplicate batch on conflict_cols to prevent Postgres CardinalityViolationError
+    deduped: Dict[tuple, Dict[str, Any]] = {}
+    for r in rows:
+        key = tuple(r.get(c) for c in conflict_cols)
+        deduped[key] = r
+    clean_rows = list(deduped.values())
+
     is_pg = db.bind is not None and db.bind.dialect.name == "postgresql"
     if is_pg:
-        stmt = pg_insert(model).values(rows)
+        stmt = pg_insert(model).values(clean_rows)
+        set_map = {}
+        for col in update_cols:
+            db_col = model.__mapper__.columns[col].name if col in model.__mapper__.columns else col
+            set_map[db_col] = getattr(stmt.excluded, db_col)
         stmt = stmt.on_conflict_do_update(
             index_elements=conflict_cols,
-            set_={col: getattr(stmt.excluded, col) for col in update_cols},
+            set_=set_map,
         )
         await db.execute(stmt)
     else:
-        for r in rows:
+        for r in clean_rows:
             db.add(model(**r))
     await db.commit()
 
@@ -124,6 +135,7 @@ async def ingest_countries(db: AsyncSession, file_path: Path) -> int:
 async def ingest_admin1(db: AsyncSession, file_path: Path, country_filter: Optional[str] = None) -> int:
     countries = {c.iso2: c.id for c in (await db.execute(select(Country))).scalars().all()}
     rows = []
+    total = 0
     for row in _iter_tsv_lines(file_path):
         if len(row) < 3 or "." not in row[0]:
             continue
@@ -144,11 +156,12 @@ async def ingest_admin1(db: AsyncSession, file_path: Path, country_filter: Optio
                 "state_type": "state",
             }
         )
+        total += 1
         if len(rows) >= 1000:
             await _upsert_rows(db, State, rows, ["admin1_key"], ["name", "code"])
             rows.clear()
     await _upsert_rows(db, State, rows, ["admin1_key"], ["name", "code"])
-    return len(rows)
+    return total
 
 
 async def ingest_admin2(db: AsyncSession, file_path: Path, country_filter: Optional[str] = None) -> int:

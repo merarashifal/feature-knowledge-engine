@@ -17,7 +17,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID as PG_UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -31,6 +31,7 @@ def _new_uuid() -> str:
 
 JsonType = JSON().with_variant(JSONB(), "postgresql")
 EmbeddingType = JSON().with_variant(ARRAY(Float), "postgresql")
+UuidType = String(36).with_variant(PG_UUID(as_uuid=False), "postgresql")
 
 
 class Base(DeclarativeBase):
@@ -41,7 +42,7 @@ class Country(Base):
     __tablename__ = "ake_country"
 
     id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True)
-    uuid: Mapped[str] = mapped_column(String(36), unique=True, nullable=False, default=_new_uuid)
+    uuid: Mapped[str] = mapped_column(UuidType, unique=True, nullable=False, default=_new_uuid)
     iso2: Mapped[str] = mapped_column(String(2), unique=True, nullable=False, index=True)
     iso3: Mapped[Optional[str]] = mapped_column(String(3), nullable=True)
     name: Mapped[str] = mapped_column(String(120), nullable=False, index=True)
@@ -62,7 +63,7 @@ class State(Base):
     __tablename__ = "ake_state"
 
     id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True)
-    uuid: Mapped[str] = mapped_column(String(36), unique=True, nullable=False, default=_new_uuid)
+    uuid: Mapped[str] = mapped_column(UuidType, unique=True, nullable=False, default=_new_uuid)
     country_id: Mapped[int] = mapped_column(ForeignKey("ake_country.id", ondelete="CASCADE"), nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(180), nullable=False, index=True)
     code: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
@@ -82,7 +83,7 @@ class District(Base):
     __tablename__ = "ake_district"
 
     id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True)
-    uuid: Mapped[str] = mapped_column(String(36), unique=True, nullable=False, default=_new_uuid)
+    uuid: Mapped[str] = mapped_column(UuidType, unique=True, nullable=False, default=_new_uuid)
     country_id: Mapped[int] = mapped_column(ForeignKey("ake_country.id", ondelete="CASCADE"), nullable=False, index=True)
     state_id: Mapped[int] = mapped_column(ForeignKey("ake_state.id", ondelete="CASCADE"), nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(180), nullable=False, index=True)
@@ -102,7 +103,7 @@ class Place(Base):
     __tablename__ = "ake_place"
 
     id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True)
-    uuid: Mapped[str] = mapped_column(String(36), unique=True, nullable=False, default=_new_uuid)
+    uuid: Mapped[str] = mapped_column(UuidType, unique=True, nullable=False, default=_new_uuid)
     geoname_id: Mapped[Optional[int]] = mapped_column(BigInteger, unique=True, nullable=True, index=True)
     country_id: Mapped[int] = mapped_column(ForeignKey("ake_country.id", ondelete="CASCADE"), nullable=False, index=True)
     state_id: Mapped[Optional[int]] = mapped_column(ForeignKey("ake_state.id", ondelete="SET NULL"), nullable=True, index=True)
@@ -144,7 +145,7 @@ class Entity(Base):
     __tablename__ = "ake_entity"
 
     id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True)
-    uuid: Mapped[str] = mapped_column(String(36), unique=True, nullable=False, default=_new_uuid)
+    uuid: Mapped[str] = mapped_column(UuidType, unique=True, nullable=False, default=_new_uuid)
     entity_type: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
     slug: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
@@ -177,7 +178,7 @@ class ApiKey(Base):
     __tablename__ = "ake_api_key"
 
     id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True)
-    uuid: Mapped[str] = mapped_column(String(36), unique=True, nullable=False, default=_new_uuid)
+    uuid: Mapped[str] = mapped_column(UuidType, unique=True, nullable=False, default=_new_uuid)
     app_name: Mapped[str] = mapped_column(String(120), nullable=False)
     key_prefix: Mapped[str] = mapped_column(String(16), nullable=False)
     key_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)

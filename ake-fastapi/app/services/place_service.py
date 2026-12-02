@@ -1,6 +1,7 @@
 """Geospatial Place Autocomplete, Astrological Lookup, 30 KM Touchpoints & Hierarchy Service."""
 
 import math
+import uuid
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy import func, or_, select, text
@@ -47,11 +48,11 @@ async def list_places(
         if is_pg:
             country_clause = "AND c.iso2 = :country_iso" if country else ""
             excl_clause = (
-                "" if include_non_places else "AND p.place_type NOT IN :excluded"
+                "" if include_non_places else "AND NOT (p.place_type = ANY(:excluded))"
             )
             sql = text(
                 f"""
-                SELECT p.id, p.uuid, p.geoname_id, p.name, p.asciiname, p.place_type,
+                SELECT p.id, p.uuid::text AS uuid, p.geoname_id, p.name, p.asciiname, p.place_type,
                        p.latitude, p.longitude, p.timezone, p.elevation, p.population,
                        c.iso2 AS country_iso2, c.name AS country_name,
                        s.name AS state_name, d.name AS district_name,
@@ -78,7 +79,7 @@ async def list_places(
             if country:
                 params["country_iso"] = country.strip().upper()
             if not include_non_places:
-                params["excluded"] = EXCLUDED_PLACE_TYPES
+                params["excluded"] = list(EXCLUDED_PLACE_TYPES)
             rows = (await db.execute(sql, params)).mappings().all()
             return {"data": [dict(r) for r in rows], "page": page, "per_page": per_page, "radius_km": radius_km}
 
@@ -209,6 +210,10 @@ async def get_place_by_id(db: AsyncSession, place_ref: str) -> Optional[Dict[str
     if place_ref.isdigit():
         stmt = stmt.where(Place.id == int(place_ref))
     else:
+        try:
+            uuid.UUID(place_ref)
+        except ValueError:
+            return None
         stmt = stmt.where(Place.uuid == place_ref)
 
     row = (await db.execute(stmt)).first()

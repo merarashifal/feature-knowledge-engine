@@ -1,6 +1,7 @@
 """Knowledge Graph Spatial Search (30 KM Default), Subgraph Traversal & Entity Management."""
 
 import math
+import uuid
 from collections import deque
 from typing import Any, Dict, List, Optional
 
@@ -40,7 +41,7 @@ async def search_landmarks_near(
         type_sql = "AND e.entity_type = ANY(:types)" if types_filter else ""
         sql = text(
             f"""
-            SELECT e.id, e.uuid, e.entity_type, e.name, e.slug, e.description,
+            SELECT e.id, e.uuid::text AS uuid, e.entity_type, e.name, e.slug, e.description,
                    e.metadata, e.ai_attributes,
                    COALESCE(e.latitude, p.latitude) AS latitude,
                    COALESCE(e.longitude, p.longitude) AS longitude,
@@ -171,7 +172,16 @@ async def get_entity_by_ref(db: AsyncSession, entity_ref: str) -> Optional[Entit
     if entity_ref.isdigit():
         stmt = stmt.where(Entity.id == int(entity_ref))
     else:
-        stmt = stmt.where(or_(Entity.slug == entity_ref, Entity.uuid == entity_ref))
+        is_uuid = False
+        try:
+            uuid.UUID(entity_ref)
+            is_uuid = True
+        except ValueError:
+            pass
+        if is_uuid:
+            stmt = stmt.where(or_(Entity.slug == entity_ref, Entity.uuid == entity_ref))
+        else:
+            stmt = stmt.where(Entity.slug == entity_ref)
     return (await db.execute(stmt)).scalar_one_or_none()
 
 
