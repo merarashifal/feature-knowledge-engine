@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import require_admin_access, verify_api_key
+from app.db.models import ApiKey
 from app.db.session import get_db
 from app.services.graph_service import (
     create_entity,
@@ -16,7 +17,11 @@ from app.services.graph_service import (
     search_landmarks_near,
 )
 
-router = APIRouter(tags=["Knowledge Graph"], dependencies=[Depends(verify_api_key)])
+router = APIRouter(tags=["Knowledge Graph"])
+
+
+def _is_admin(auth_key: Optional[ApiKey]) -> bool:
+    return auth_key is not None and "admin" in (auth_key.scopes or [])
 
 
 class CreateEntityRequest(BaseModel):
@@ -35,11 +40,14 @@ class CreateEntityRequest(BaseModel):
 async def search_graph_near(
     lat: float = Query(..., description="Center latitude"),
     lng: float = Query(..., description="Center longitude"),
-    radius_km: float = Query(default=30.0, ge=1.0, le=200.0, description="Search radius in KM (default 30)"),
+    radius_km: float = Query(default=30.0, ge=1.0, le=100.0, description="Search radius in KM (default 30)"),
     type: Optional[str] = Query(default=None, description="Comma-separated types e.g. temple,historical_place,monument"),
-    limit: int = Query(default=50, ge=1, le=200),
+    limit: int = Query(default=30, ge=1, le=200),
+    auth_key: Optional[ApiKey] = Depends(verify_api_key),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
+    if not _is_admin(auth_key):
+        limit = min(limit, 30)
     results = await search_landmarks_near(
         db=db,
         lat=lat,
@@ -57,13 +65,27 @@ async def get_entities(
     search: Optional[str] = Query(default=None),
     page: int = Query(default=1, ge=1),
     per_page: int = Query(default=20, ge=1, le=100),
+    auth_key: Optional[ApiKey] = Depends(verify_api_key),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
+    if not _is_admin(auth_key):
+        if page > 5:
+            raise HTTPException(status_code=400, detail="Pagination cap exceeded (max page 5 for read keys).")
+        per_page = min(per_page, 20)
+        if not type and (not search or len(search.strip()) < 2):
+            raise HTTPException(
+                status_code=400,
+                detail="Anti-scraping policy: provide 'type' or 'search' (min 2 chars).",
+            )
     return await list_entities(db=db, entity_type=type, search=search, page=page, per_page=per_page)
 
 
 @router.get("/entities/{entity_ref}")
-async def get_single_entity(entity_ref: str, db: AsyncSession = Depends(get_db)) -> dict:
+async def get_single_entity(
+    entity_ref: str,
+    auth_key: Optional[ApiKey] = Depends(verify_api_key),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
     ent = await get_entity_by_ref(db=db, entity_ref=entity_ref)
     if not ent:
         raise HTTPException(status_code=404, detail="Entity not found.")
@@ -86,6 +108,7 @@ async def get_single_entity(entity_ref: str, db: AsyncSession = Depends(get_db))
 async def get_entity_graph(
     entity_ref: str,
     depth: int = Query(default=1, ge=1, le=3),
+    auth_key: Optional[ApiKey] = Depends(verify_api_key),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     subgraph = await get_subgraph_bfs(db=db, entity_ref=entity_ref, depth=depth)

@@ -22,15 +22,26 @@ class Settings(BaseSettings):
     host: str = "0.0.0.0"
     port: int = 8000
 
-    # Primary production database: PostgreSQL 16 + PostGIS + pg_trgm
+    # Primary production database: PostgreSQL + PostGIS + pg_trgm
     database_url: str = "postgresql+asyncpg://ake_user:ake_pass@127.0.0.1:5432/antarman_ake"
     sync_database_url: str = "postgresql+psycopg://ake_user:ake_pass@127.0.0.1:5432/antarman_ake"
 
-    # Security & API access
-    require_api_key: bool = False
+    # Security & Anti-Scraping Controls
+    require_api_key: bool = True
+    expose_docs: bool = True
     admin_master_key: str = "ake_master_dev_secret_change_me"
-    cors_origins: List[str] = ["*"]
+    cors_origins: List[str] = [
+        "https://picplet.com",
+        "https://www.picplet.com",
+        "https://merarashifal.com",
+        "https://www.merarashifal.com",
+        "https://zodiacbee.com",
+        "https://www.zodiacbee.com",
+    ]
     rate_limit_default: int = 120
+    ip_rate_limit_per_min: int = 60
+    explorer_rate_limit_per_min: int = 40
+    daily_quota_default: int = 25000
 
     # Spatial & landmark defaults
     default_radius_km: float = 30.0

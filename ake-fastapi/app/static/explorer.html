@@ -125,6 +125,8 @@
 
 <script>
 const API_BASE = '/v1';
+const EXPLORER_TOKEN = '__AKE_EXPLORER_TOKEN__';
+const AUTH_HEADERS = { 'X-AKE-Explorer': EXPLORER_TOKEN };
 const form = document.getElementById('search-form');
 const cityInput = document.getElementById('city-input');
 const countryInput = document.getElementById('country-input');
@@ -168,9 +170,15 @@ async function runSearch(city, country) {
     }
 
     const [placesResp, lookupResp] = await Promise.all([
-      fetch(`${API_BASE}/places?${pParams.toString()}`),
-      fetch(`${API_BASE}/places/lookup?${lParams.toString()}`)
+      fetch(`${API_BASE}/places?${pParams.toString()}`, { headers: AUTH_HEADERS }),
+      fetch(`${API_BASE}/places/lookup?${lParams.toString()}`, { headers: AUTH_HEADERS })
     ]);
+
+    if (placesResp.status === 401 || lookupResp.status === 401) {
+      setStatus('error', 'Explorer session expired. Reloading page for a fresh token...');
+      setTimeout(() => location.reload(), 1200);
+      return;
+    }
 
     const placesData = placesResp.ok ? await placesResp.json() : { data: [] };
     const lookupData = lookupResp.ok ? await lookupResp.json() : null;
@@ -205,7 +213,7 @@ async function runSearch(city, country) {
     }
 
     // Fetch 30 KM genuine landmark touchpoints (Temples, Historical Places, Ghats, Monuments, Saints)
-    const graphResp = await fetch(`${API_BASE}/graph/search?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}&radius_km=30&limit=30`);
+    const graphResp = await fetch(`${API_BASE}/graph/search?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}&radius_km=30&limit=20`, { headers: AUTH_HEADERS });
     const graphData = graphResp.ok ? await graphResp.json() : { data: [] };
     const landmarks = graphData.data || [];
 

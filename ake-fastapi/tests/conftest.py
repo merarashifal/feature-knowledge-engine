@@ -9,6 +9,7 @@ import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 
 from app.config import get_settings
+from app.core.auth import reset_rate_limiters
 from app.db.models import Base
 from app.db.session import get_engine, get_session_factory, reset_engine
 from app.services.seed_service import seed_baseline_data
@@ -22,6 +23,7 @@ async def client(tmp_path: Path) -> AsyncGenerator[AsyncClient, None]:
     os.environ["AKE_REQUIRE_API_KEY"] = "false"
     os.environ["AKE_ADMIN_MASTER_KEY"] = "test_master_secret"
 
+    reset_rate_limiters()
     get_settings.cache_clear()
     reset_engine()
 
